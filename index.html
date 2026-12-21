@@ -102,7 +102,8 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
     <h2>Impostazioni</h2>
     <label for="voice">Voce di Jarvis</label>
     <select id="voice"></select>
-    <label for="palette">Colori</label>
+    <p id="voiceInfo" style="margin:4px 0 0;font-size:12px"></p>
+    <label for="palette">Colori del cervello (non è la voce)</label>
     <select id="palette"></select>
     <label for="pitch">Tono della voce (più a sinistra = più grave)</label>
     <input id="pitch" type="range" min="0.6" max="1.2" step="0.02">
@@ -114,7 +115,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
       <button class="btn" id="close" type="button">Chiudi</button>
     </div>
     <div class="row"><button class="btn" id="reset" type="button">Cambia codice</button></div>
-    <p style="margin:16px 0 0;font-size:13px">Voci migliori: su iPhone, Impostazioni › Accessibilità › Contenuti letti › Voci › Italiano › Luca (versione Premium o Migliorata). Su Mac, Impostazioni di Sistema › Accessibilità › Contenuti letti › Voce di sistema › Gestisci voci. Poi la scelga qui sopra.</p>
+    <p style="margin:16px 0 0;font-size:13px">Voci migliori: su iPhone, Impostazioni › Accessibilità › Lettura e voce (nei sistemi meno recenti «Contenuti letti») › Voci › Italiano › Luca, versione Migliorata o Premium. Su Mac, Impostazioni di Sistema › Accessibilità › Lettura e voce › Voce di sistema › Gestisci voci. Poi chiuda e riapra Jarvis e la scelga qui sopra.</p>
   </div>
 </div>
 
@@ -541,6 +542,14 @@ function loadVoices() {
       }).join("")
     : '<option value="">Voce italiana predefinita</option>';
   $("voice").value = cfg.voice;
+  $("voiceInfo").textContent = voices.length
+    ? `Voci italiane trovate: ${voices.length}`
+    : "Non trovo ancora le voci di questo dispositivo: uso quella italiana predefinita.";
+}
+// Su iPhone l'elenco delle voci spesso arriva qualche istante dopo, senza avvisare: lo si richiede per alcuni secondi.
+function waitVoices(tries = 16) {
+  loadVoices();
+  if (TTS && !voices.length && tries > 0) setTimeout(() => waitVoices(tries - 1), 250);
 }
 
 // Su iPhone la voce si sblocca solo dentro un tocco: la prima volta si pronuncia una frase vuota.
@@ -710,7 +719,7 @@ $("form").addEventListener("submit", (e) => {
 });
 
 $("gear").addEventListener("click", () => {
-  loadVoices();
+  waitVoices();
   $("rate").value = String(cfg.rate);
   $("pitch").value = String(cfg.pitch);
   $("loop").checked = cfg.loop;
@@ -738,7 +747,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && state !== "idle") stopAll();
 });
 
-if (TTS) { loadVoices(); speechSynthesis.addEventListener("voiceschanged", loadVoices); }
+if (TTS) { waitVoices(); speechSynthesis.addEventListener("voiceschanged", loadVoices); }
 setState("idle", SR ? LABELS.idle : "Tocchi il campo in basso e usi il microfono della tastiera");
 if (!cfg.token) showSetup();
 }
