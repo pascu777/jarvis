@@ -131,13 +131,14 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
     </div>
     <div class="row"><button class="btn" id="reset" type="button">Cambia codice</button></div>
     <p style="margin:16px 0 0;font-size:13px">Voci migliori: su iPhone, Impostazioni › Accessibilità › Lettura e voce (nei sistemi meno recenti «Contenuti letti») › Voci › Italiano › Luca, versione Migliorata o Premium. Su Mac, Impostazioni di Sistema › Accessibilità › Lettura e voce › Voce di sistema › Gestisci voci. Poi chiuda e riapra Jarvis e la scelga qui sopra.</p>
-    <p style="margin:10px 0 0;font-size:12px;opacity:.6">Versione app: 15</p>
+    <p id="ver" style="margin:10px 0 0;font-size:12px;opacity:.6"></p>
   </div>
 </div>
 
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
+const APP_VERSION = 17;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -181,10 +182,13 @@ const net = (() => {
     thinking:  { osc: 0.7,  amp: 0.38, rate: 30, sparks: 50, speed: 2.2, bright: 0.95, zoom: 1.00, waves: 0 },
     speaking:  { osc: 0.35, amp: 0.3,  rate: 10, sparks: 20, speed: 1.6, bright: 0.95, zoom: 1.03, waves: 0 },
     // Durante la canzone: adrenalina. Tutto più veloce, più luminoso, impulsi ovunque.
-    rock:      { osc: 1.5,  amp: 0.42, rate: 95, sparks: 320, speed: 3.6, bright: 1.25, zoom: 1.07, waves: 1.6 },
+    rock:      { osc: 1.9,  amp: 0.45, rate: 140, sparks: 480, speed: 4.4, bright: 1.4, zoom: 1.08, waves: 2.2 },
   };
   for (const k in MODES) MODES[k].wspeed = k === "rock" ? 1.9 : 0.75;
   let base = MODES.idle, rockOn = false, flash = 0, lvl = 0;
+  // Fuochi d'artificio della modalità adrenalina: scintille (in pixel dello schermo) e onde d'urto.
+  let sparkles = [], rings = [], boomAcc = 0, lastNow = 0;
+  const FIRE = [[255, 255, 255], [255, 205, 110], [255, 120, 200], [120, 255, 190]];
   let cur = { ...MODES.idle }, goal = MODES.idle, w = 0, h = 0, dpr = 1, raf = 0, t = 0, ph = 0;
   let spawnAcc = 0, sAcc = 0, wAcc = 0;
   const ripples = [];
@@ -352,6 +356,21 @@ const net = (() => {
   const dust = Array.from({ length: 140 }, () => ({ x: rnd(-1.7, 1.7), y: rnd(-1.3, 1.3), z: rnd(-1.7, 1.7), sx: 0, sy: 0 }));
   // Impulsi: partono da un nodo, corrono lungo i filamenti e accendono i nodi; a volte proseguono verso i vicini.
   const pulses = [];
+  // Piccola esplosione su un neurone: lampo, onda d'urto e una raggiera di scintille che ricadono.
+  function burst(big) {
+    let q = null;
+    for (let k = 0; k < 12 && !q; k++) { const c = P[NET[Math.floor(Math.random() * NET.length)]]; if (c.ff > 0.35) q = c; }
+    if (!q) return;
+    const pal = PALETTES[cfg.palette] || PALETTES.aurora, cols = [pal.a, pal.b, ...FIRE];
+    const main = cols[Math.floor(Math.random() * cols.length)], n = big ? 80 : 38, x = q.sx, y = q.sy;
+    rings.push({ x, y, r: 2 * dpr, v: (big ? 420 : 260) * dpr, life: 1, c: main });
+    q.fire = 1;
+    for (let i = 0; i < n && sparkles.length < 1400; i++) {
+      const a = Math.random() * 6.2832, sp = ((big ? 110 : 70) + Math.random() * (big ? 330 : 200)) * dpr;
+      const c = Math.random() < 0.75 ? main : cols[Math.floor(Math.random() * cols.length)];
+      sparkles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: 0.55 + Math.random() * 0.9, c });
+    }
+  }
   function fire(i, from) {
     P[i].fire = 1;
     for (const j of P[i].nb) {
@@ -381,7 +400,8 @@ const net = (() => {
   const levelOf = (b) => Math.max(0, Math.min(LV - 1, Math.floor(b * 4.2)));
   function draw() {
     const m = cur, pal = PALETTES[cfg.palette] || PALETTES.aurora;
-    const S = Math.min(w, h) * 0.54 * m.zoom, cx = w / 2, cy = h / 2;
+    const shake = rockOn && flash > 0.5 ? (flash - 0.5) * 10 * dpr : 0;
+    const S = Math.min(w, h) * 0.54 * (m.zoom + flash * (rockOn ? 0.04 : 0)), cx = w / 2 + (Math.random() - 0.5) * shake, cy = h / 2 + (Math.random() - 0.5) * shake;
     const yaw = Math.PI / 2 - 0.28 + m.amp * Math.sin(ph), pitch = 0.2 + 0.07 * Math.sin(t * 0.21);
     const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     // Onde: gusci di luce che si allargano dal centro del cervello.
@@ -397,7 +417,7 @@ const net = (() => {
       let b = q.type === 2 ? (0.4 + 0.6 * q.ff) * (0.95 + 0.9 * rim * rim) * 1.15 : (0.3 + 0.7 * q.ff) * (0.5 + 1.2 * rim * rim) * (q.type === 1 ? 0.72 : 0.45);
       b *= 0.85 + 0.15 * Math.sin(t * 2.3 + q.tw); // leggero scintillio continuo
       for (const R of rw) { const dd = Math.abs(q.r0 - R); if (dd < 0.06) b += 0.7 * (1 - dd / 0.06); }
-      q.b = b + q.fire * 0.9 + flash * 0.45 + lvl * 0.4;
+      q.b = b + q.fire * 0.9 + flash * 0.6 + lvl * 0.5;
     }
     for (const q of dust) {
       const x1 = q.x * cyw * 0.4 + q.z * syw * 0.4 + q.x * 0.6, y1 = q.y;
@@ -449,6 +469,32 @@ const net = (() => {
       ctx.globalAlpha = Math.min(1, lit ? 0.75 * q.fire * m.bright * (0.35 + 0.65 * q.ff) : 0.4 * q.b * m.bright);
       ctx.drawImage(q.col < 2 ? sA : sB, q.sx - r, q.sy - r, r * 2, r * 2);
     }
+    // Fuochi d'artificio: onde d'urto, lampo al centro, scie delle scintille.
+    if (rings.length || sparkles.length) {
+      for (const r of rings) {
+        ctx.globalAlpha = Math.max(0, r.life) * 0.85;
+        ctx.strokeStyle = `rgb(${r.c.join(",")})`;
+        ctx.lineWidth = (1 + 2.5 * r.life) * dpr;
+        ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 6.2832); ctx.stroke();
+        if (r.life > 0.7) { const rr = 26 * dpr * r.life; ctx.globalAlpha = r.life; ctx.drawImage(sprite(r.c), r.x - rr, r.y - rr, rr * 2, rr * 2); }
+      }
+      ctx.globalAlpha = 1;
+      const groups = new Map();
+      for (const p of sparkles) {
+        const f = 1 - p.life / p.max, band = f > 0.66 ? 2 : f > 0.33 ? 1 : 0, key = p.c.join(",") + "|" + band;
+        let g = groups.get(key);
+        if (!g) groups.set(key, (g = { rgb: p.c.join(","), band, path: new Path2D() }));
+        g.path.moveTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035);
+        g.path.lineTo(p.x, p.y);
+      }
+      ctx.lineCap = "round";
+      for (const g of groups.values()) {
+        ctx.strokeStyle = `rgba(${g.rgb},${[0.3, 0.65, 1][g.band]})`;
+        ctx.lineWidth = [1, 1.5, 2][g.band] * dpr;
+        ctx.stroke(g.path);
+      }
+      ctx.lineCap = "butt";
+    }
     // Impulsi lungo i filamenti.
     for (const p of pulses) {
       const a = P[p.a], b = P[p.b], x = a.sx + (b.sx - a.sx) * p.u, y = a.sy + (b.sy - a.sy) * p.u;
@@ -474,6 +520,19 @@ const net = (() => {
     for (const key of Object.keys(goal)) cur[key] += (goal[key] - cur[key]) * (rockOn ? 0.12 : 0.05);
     ph += cur.osc * dt * slow;
     flash *= 0.86;
+    // Fuochi a ritmo costante per tutta la canzone (circa 9 al secondo, uno su tre grande), più quelli sui colpi di batteria.
+    // Si conta il tempo vero, così il ritmo resta lo stesso anche se il dispositivo rallenta.
+    const now = performance.now(), real = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : dt;
+    lastNow = now;
+    if (rockOn) { boomAcc += 9 * real * slow; while (boomAcc >= 1) { boomAcc -= 1; burst(Math.random() < 0.33); } }
+    for (const r of rings) { r.r += r.v * dt; r.v *= 0.92; r.life -= dt * 2.2; }
+    rings = rings.filter((r) => r.life > 0);
+    for (const p of sparkles) {
+      p.life += dt * slow;
+      p.vx *= 0.97; p.vy = p.vy * 0.97 + 260 * dpr * dt; // attrito e gravità: le scintille ricadono
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    sparkles = sparkles.filter((p) => p.life < p.max);
     spawnAcc += cur.rate * dt * slow;
     while (spawnAcc >= 1) { spawnAcc -= 1; fire(NET[Math.floor(Math.random() * NET.length)], -1); }
     sAcc += cur.sparks * dt * slow;
@@ -511,9 +570,12 @@ const net = (() => {
     rock(on) { rockOn = on; goal = on ? MODES.rock : base; if (!on) lvl = 0; },
     level(e) { lvl = e; },
     beat(k) {
-      flash = Math.max(flash, 0.55 + 0.45 * k);
+      flash = Math.max(flash, 0.6 + 0.4 * k);
       ripples.push({ R: 0 });
-      for (let n = 0; n < 10 + k * 18; n++) fire(NET[Math.floor(Math.random() * NET.length)], -1);
+      for (let n = 0; n < 16 + k * 26; n++) fire(NET[Math.floor(Math.random() * NET.length)], -1);
+      burst(k > 0.55);
+      if (k > 0.45) burst(false);
+      if (k > 0.75) burst(true);
     },
     // Ogni parola di Jarvis: un'onda di luce e qualche nodo che si accende.
     kick() { if (!ripples.length || ripples[ripples.length - 1].R > 0.25) ripples.push({ R: 0 }); for (let k = 0; k < 4; k++) fire(NET[Math.floor(Math.random() * NET.length)], -1); },
@@ -938,6 +1000,23 @@ document.addEventListener("keydown", (e) => {
 });
 
 if (TTS) { waitVoices(); speechSynthesis.addEventListener("voiceschanged", loadVoices); }
+
+// ---------- Aggiornamento automatico ----------
+// Safari (soprattutto l'app nel Dock del Mac) tiene a lungo la copia vecchia della pagina. All'apertura e quando l'app
+// torna in primo piano si controlla sul sito, saltando la copia salvata, se c'è una versione più nuova: se sì, si ricarica.
+$("ver").textContent = "Versione app: " + APP_VERSION;
+let lastCheck = 0;
+async function checkUpdate() {
+  if (Date.now() - lastCheck < 60000 || state !== "idle") return;
+  lastCheck = Date.now();
+  try {
+    const r = await fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" });
+    const m = (await r.text()).match(/const APP_VERSION = (\d+);/);
+    if (m && Number(m[1]) > APP_VERSION && state === "idle") location.replace(location.pathname + "?v=" + m[1]);
+  } catch { /* offline: si riprova più tardi */ }
+}
+checkUpdate();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
 setState("idle", SR ? LABELS.idle : "Tocchi il campo in basso e usi il microfono della tastiera");
 if (!cfg.token) showSetup();
 }
