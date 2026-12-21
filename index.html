@@ -39,7 +39,7 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
 
 <style>
 .stage{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;padding:6px 16px 4px}
-.viz{position:relative;width:min(88vw,360px);aspect-ratio:1}
+.viz{position:relative;width:min(94vw,420px);aspect-ratio:1}
 #net{position:absolute;inset:0;width:100%;height:100%;display:block}
 .tap{position:absolute;inset:4%;border:0;border-radius:50%;background:transparent;cursor:pointer}
 #status{margin:4px 0 0;min-height:24px;color:var(--dim);text-align:center;font-size:15px}
@@ -55,6 +55,7 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
   </section>
 
 <style>
+@media (min-width:720px){#app{max-width:760px;margin:0 auto}.viz{width:min(58vh,520px)}header{padding-top:20px}}
 #log{flex:1 1 auto;overflow-y:auto;padding:8px 16px 12px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(to bottom,transparent,#000 24px)}
 .msg{max-width:88%;padding:10px 14px;border-radius:18px;font-size:16px;overflow-wrap:anywhere}
 .me{align-self:flex-end;background:#12202a;color:var(--ink);border-bottom-right-radius:6px}
@@ -103,6 +104,8 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
     <select id="voice"></select>
     <label for="palette">Colori</label>
     <select id="palette"></select>
+    <label for="pitch">Tono della voce (più a sinistra = più grave)</label>
+    <input id="pitch" type="range" min="0.6" max="1.2" step="0.02">
     <label for="rate">Velocità della voce</label>
     <input id="rate" type="range" min="0.8" max="1.3" step="0.05">
     <label class="check"><input id="loop" type="checkbox"> Conversazione continua: dopo una domanda di Jarvis torno in ascolto</label>
@@ -111,7 +114,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
       <button class="btn" id="close" type="button">Chiudi</button>
     </div>
     <div class="row"><button class="btn" id="reset" type="button">Cambia codice</button></div>
-    <p style="margin:16px 0 0;font-size:13px">Più voci: Impostazioni dell'iPhone › Accessibilità › Contenuti letti › Voci › Italiano.</p>
+    <p style="margin:16px 0 0;font-size:13px">Voci migliori: su iPhone, Impostazioni › Accessibilità › Contenuti letti › Voci › Italiano › Luca (versione Premium o Migliorata). Su Mac, Impostazioni di Sistema › Accessibilità › Contenuti letti › Voce di sistema › Gestisci voci. Poi la scelga qui sopra.</p>
   </div>
 </div>
 
@@ -123,11 +126,13 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("jarvis." + k, JSON.stringify(v)); } catch { /* memoria non disponibile */ } },
 };
-const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 1), loop: store.get("loop", true), palette: store.get("palette", "aurora") };
+const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 0.95), pitch: store.get("pitch", 0.82), loop: store.get("loop", true), palette: store.get("palette", "aurora") };
+// Versione 2 della voce: più grave, calma e posata. Una volta sola si riparte dalla nuova scelta automatica.
+if (!store.get("voice2", false)) { cfg.voice = ""; cfg.rate = 0.95; cfg.pitch = 0.82; store.set("voice", ""); store.set("rate", 0.95); store.set("pitch", 0.82); store.set("voice2", true); }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TTS = "speechSynthesis" in window;
-const LABELS = { idle: "Tocchi per parlare", listening: "La ascolto…", thinking: "Ci penso…", speaking: "Tocchi per interrompere" };
-let state = "idle", rec = null, heard = "", unlocked = false, voices = [];
+const LABELS = { idle: "Tocchi per parlare", listening: "La ascolto… (tocchi per fermare)", thinking: "Ci penso… (tocchi per fermare)", speaking: "Tocchi per interrompere" };
+let state = "idle", rec = null, heard = "", unlocked = false, voices = [], ctl = null;
 
 function setState(s, msg) {
   state = s;
@@ -136,145 +141,308 @@ function setState(s, msg) {
   net.mode(s);
 }
 
-// ---------- Rete di neuroni (disegno originale) ----------
+// ---------- Cervello digitale in 3D (disegno originale) ----------
 const PALETTES = {
   aurora:   { name: "Aurora", a: [63, 208, 255], b: [168, 110, 255] },
   ghiaccio: { name: "Ghiaccio", a: [120, 220, 255], b: [235, 250, 255] },
   smeraldo: { name: "Smeraldo", a: [40, 230, 170], b: [60, 170, 255] },
   tramonto: { name: "Tramonto", a: [255, 120, 170], b: [255, 190, 90] },
+  nebulosa: { name: "Nebulosa", a: [150, 110, 255], b: [255, 165, 90] },
+  oceano:   { name: "Oceano", a: [50, 120, 255], b: [130, 225, 255] },
 };
 const net = (() => {
-  // Rete di neuroni: cellule con dendriti, collegate da filamenti curvi. Gli impulsi viaggiano lungo i collegamenti,
-  // accendono il neurone che raggiungono e a volte proseguono. Lo stato di Jarvis cambia quanti impulsi partono e quanto corrono.
+  // Cervello digitale in 3D (disegno originale): più di diecimila puntini, fitti sulle pieghe della corteccia, sparsi
+  // come una nebulosa nei solchi e all'interno. Solo gli emisferi: niente cervelletto né tronco. Una parte dei puntini
+  // fa da nodo di una rete di filamenti sottili, su cui corrono gli impulsi che accendono i nodi. Il bordo brilla di più, come vetro illuminato di
+  // taglio.
+  // Resta sempre di profilo e oscilla piano, così la forma del cervello si legge sempre.
   const cv = $("net"), ctx = cv.getContext("2d");
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const MODES = {
-    idle:      { rate: 1.8, speed: 0.6, spread: 0.5, bright: 0.8, drift: 1 },
-    listening: { rate: 5,   speed: 0.9,  spread: 0.6,  bright: 1.0,  drift: 1.3 },
-    thinking:  { rate: 11,  speed: 1.5,  spread: 0.8,  bright: 0.9,  drift: 1.8 },
-    speaking:  { rate: 3,   speed: 1.1,  spread: 0.6,  bright: 0.95, drift: 1.3 },
+    idle:      { osc: 0.25, amp: 0.3,  rate: 9,  sparks: 12, speed: 1.0, bright: 0.85, zoom: 1.00, waves: 0 },
+    listening: { osc: 0.35, amp: 0.3,  rate: 20, sparks: 25, speed: 1.4, bright: 1.00, zoom: 1.05, waves: 0.8 },
+    thinking:  { osc: 0.7,  amp: 0.38, rate: 30, sparks: 50, speed: 2.2, bright: 0.95, zoom: 1.00, waves: 0 },
+    speaking:  { osc: 0.35, amp: 0.3,  rate: 10, sparks: 20, speed: 1.6, bright: 0.95, zoom: 1.03, waves: 0 },
   };
-  const N = 46;
-  let cur = { ...MODES.idle }, goal = MODES.idle, w = 0, h = 0, dpr = 1, raf = 0, t = 0, spawnAcc = 0;
-  const rnd = (a, b) => a + Math.random() * (b - a);
+  let cur = { ...MODES.idle }, goal = MODES.idle, w = 0, h = 0, dpr = 1, raf = 0, t = 0, ph = 0;
+  let spawnAcc = 0, sAcc = 0, wAcc = 0;
+  const ripples = [];
+  let seed = 20261221;
+  const srnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const rnd = (a, b) => a + srnd() * (b - a);
 
-  // Neuroni sparsi in un'area ovale, con profondità (z) che cambia dimensione e luminosità.
-  const cells = [];
-  while (cells.length < N) {
-    const x = rnd(-1, 1), y = rnd(-0.82, 0.82);
-    if (x * x + (y / 0.82) ** 2 > 1) continue;
-    if (cells.some((c) => (c.bx - x) ** 2 + (c.by - y) ** 2 < 0.045)) continue;
-    const dend = Array.from({ length: 2 + Math.floor(Math.random() * 3) }, () => {
-      const a = rnd(0, 6.28), l = rnd(0.05, 0.11);
-      return { a, l, b: a + rnd(-0.7, 0.7), l2: l * rnd(0.4, 0.7) };
-    });
-    cells.push({ bx: x, by: y, z: Math.random(), ph: rnd(0, 6.28), fire: 0, dend, links: [] });
+  // Rumore di Perlin 3D: le sue linee di livello disegnano le pieghe della corteccia.
+  const perm = new Uint8Array(512);
+  {
+    const p = Array.from({ length: 256 }, (_, i) => i);
+    for (let i = 255; i > 0; i--) { const j = Math.floor(srnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+    for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
   }
-  // Ogni neurone collegato ai 2-3 più vicini; il filamento curva leggermente.
-  const edges = [];
-  const has = new Set();
-  cells.forEach((c, i) => {
-    const near = cells.map((d, j) => [j, (d.bx - c.bx) ** 2 + (d.by - c.by) ** 2]).filter(([j]) => j !== i).sort((p, q) => p[1] - q[1]);
-    const k = 2 + (Math.random() < 0.5 ? 1 : 0);
-    for (let n = 0; n < k; n++) {
-      const j = near[n][0], key = i < j ? i + "-" + j : j + "-" + i;
-      if (has.has(key)) continue;
-      has.add(key);
-      const e = { a: i, b: j, bend: rnd(-0.25, 0.25) };
-      edges.push(e);
-      c.links.push(e); cells[j].links.push(e);
+  const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10), lerp = (a, b, t) => a + (b - a) * t;
+  const grad = (h, x, y, z) => {
+    const u = h < 8 ? x : y, v = h < 4 ? y : h === 12 || h === 14 ? x : z;
+    return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
+  };
+  function noise(x, y, z) {
+    const X = Math.floor(x) & 255, Y = Math.floor(y) & 255, Z = Math.floor(z) & 255;
+    x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
+    const u = fade(x), v = fade(y), q = fade(z);
+    const A = perm[X] + Y, AA = perm[A] + Z, AB = perm[A + 1] + Z, B = perm[X + 1] + Y, BA = perm[B] + Z, BB = perm[B + 1] + Z;
+    return lerp(
+      lerp(lerp(grad(perm[AA] & 15, x, y, z), grad(perm[BA] & 15, x - 1, y, z), u),
+           lerp(grad(perm[AB] & 15, x, y - 1, z), grad(perm[BB] & 15, x - 1, y - 1, z), u), v),
+      lerp(lerp(grad(perm[AA + 1] & 15, x, y, z - 1), grad(perm[BA + 1] & 15, x - 1, y, z - 1), u),
+           lerp(grad(perm[AB + 1] & 15, x, y - 1, z - 1), grad(perm[BB + 1] & 15, x - 1, y - 1, z - 1), u), v), q);
+  }
+
+  // Parti del cervello (fronte verso -z, alto verso +y): i due emisferi e i lobi temporali.
+  const parts = [];
+  for (const sd of [-1, 1]) {
+    parts.push({ sd, kind: 0, c: [sd * 0.31, 0.04, 0.0], r: [0.3, 0.55, 0.72], rl: 0.3, e: 2.2, taper: 0.16, bt: 0.3, w: 6 });
+    parts.push({ sd, kind: 0, c: [sd * 0.36, -0.26, -0.08], r: [0.23, 0.19, 0.4], rl: 0.16, e: 2.2, taper: 0.1, bt: 0, w: 1.6 });
+  }
+  const wsum = parts.reduce((s, p) => s + p.w, 0);
+  const pick = () => { let r = srnd() * wsum; for (const p of parts) if ((r -= p.w) <= 0) return p; return parts[0]; };
+  function inPart(p, x, y, z, grow) {
+    const dz = z - p.c[2], dy = y - p.c[1];
+    const ry = dy < 0 ? p.rl : p.r[1];
+    const dx = (x - p.c[0]) / ((1 - p.taper * Math.max(0, dz / p.r[2])) * (1 - p.bt * Math.max(0, -dy / ry)));
+    return Math.abs(dx / (p.r[0] * grow)) ** p.e + Math.abs(dy / (ry * grow)) ** p.e + Math.abs(dz / (p.r[2] * grow)) ** p.e < 1;
+  }
+  // Punto sulla superficie di una parte, con la sua normale (serve per il bordo luminoso).
+  function onPart(p) {
+    let u, v, k, l;
+    do { u = srnd() * 2 - 1; v = srnd() * 2 - 1; k = srnd() * 2 - 1; l = u * u + v * v + k * k; } while (l > 1 || l < 1e-4);
+    l = Math.sqrt(l); u /= l; v /= l; k /= l;
+    const s = (Math.abs(u) ** p.e + Math.abs(v) ** p.e + Math.abs(k) ** p.e) ** (1 / p.e);
+    const ry = v < 0 ? p.rl : p.r[1];
+    const z = (k / s) * p.r[2], y = (v / s) * ry, x = (u / s) * p.r[0] * (1 - p.taper * Math.max(0, z / p.r[2])) * (1 - p.bt * Math.max(0, -y / ry));
+    const g = (a, r) => Math.sign(a) * Math.abs(a / r) ** (p.e - 1) / r;
+    const nx = g(x, p.r[0]), ny = g(y, ry), nz = g(z, p.r[2]), nl = Math.hypot(nx, ny, nz) || 1;
+    return [p.c[0] + x, p.c[1] + y, p.c[2] + z, nx / nl, ny / nl, nz / nl];
+  }
+  const hiddenBy = (p, x, y, z) => parts.some((o) => o !== p && inPart(o, x, y, z, o.kind === 0 && p.kind === 0 ? 1.06 : 1.0));
+
+  // Griglia per i vicini.
+  const CELL = 0.03, grid = new Map(), P = [];
+  const cellKey = (ix, iy, iz) => (ix + 64) * 16384 + (iy + 64) * 128 + (iz + 64);
+  function near(x, y, z, r, fn) {
+    const ix = Math.floor(x / CELL), iy = Math.floor(y / CELL), iz = Math.floor(z / CELL), s = Math.ceil(r / CELL);
+    for (let a = -s; a <= s; a++) for (let b = -s; b <= s; b++) for (let c = -s; c <= s; c++) {
+      const L = grid.get(cellKey(ix + a, iy + b, iz + c));
+      if (L) for (const i of L) fn(i);
     }
-  });
+  }
+  function tooClose(x, y, z, r) {
+    let hit = false;
+    near(x, y, z, r, (i) => { const q = P[i]; if ((q.x - x) ** 2 + (q.y - y) ** 2 + (q.z - z) ** 2 < r * r) hit = true; });
+    return hit;
+  }
+  // type: 2 = piega, 1 = nebulosa in superficie, 0 = interno.
+  function addPoint(x, y, z, type, n, size) {
+    const k = cellKey(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL));
+    let L = grid.get(k);
+    if (!L) grid.set(k, (L = []));
+    L.push(P.length);
+    P.push({ x, y, z, type, nx: n[0], ny: n[1], nz: n[2], s: size, col: 0, r0: Math.hypot(x, y - 0.05, z),
+      tw: srnd() * 6.28, fire: 0, rnb: [], sx: 0, sy: 0, ff: 0, b: 0 });
+  }
+  const isRidge = (p, x, y, z) => {
+    const f = 5.2, a = x * p.sd;
+    const g = noise(a * f + 3.1, y * f + 0.7, z * f) + 0.35 * noise(a * f * 2.3, y * f * 2.3 + 9, z * f * 2.3 + 4);
+    return Math.abs(g) < 0.05;
+  };
+  // 1) Pieghe: puntini fitti lungo le creste dei giri.
+  for (let tries = 0, n = 0; n < 6800 && tries < 520000; tries++) {
+    const p = pick();
+    const [x0, y0, z0, nx, ny, nz] = onPart(p);
+    if (!isRidge(p, x0, y0, z0) || hiddenBy(p, x0, y0, z0)) continue;
+    if (p.kind === 0 && nx * p.sd < -0.6 && srnd() > 0.3) continue; // faccia interna: appena accennata
+    const x = x0 + nx * 0.008, y = y0 + ny * 0.008, z = z0 + nz * 0.008;
+    if (tooClose(x, y, z, 0.0105)) continue;
+    addPoint(x, y, z, 2, [nx, ny, nz], rnd(0.65, 1.0));
+    n++;
+  }
+  // 2) Nebulosa: puntini di grandezze diverse che riempiono i solchi tra le pieghe (pochi grandi, tanti piccoli).
+  for (let tries = 0, n = 0; n < 4200 && tries < 260000; tries++) {
+    const p = pick();
+    const [x0, y0, z0, nx, ny, nz] = onPart(p);
+    if (hiddenBy(p, x0, y0, z0)) continue;
+    if (p.kind === 0 && nx * p.sd < -0.6 && srnd() > 0.3) continue;
+    const o = rnd(-0.025, 0.01), x = x0 + nx * o, y = y0 + ny * o, z = z0 + nz * o;
+    if (tooClose(x, y, z, 0.0155)) continue;
+    addPoint(x, y, z, 1, [nx, ny, nz], Math.min(2.6, 0.48 / Math.pow(srnd() * 0.9 + 0.1, 0.5)));
+    n++;
+  }
+  // 3) Interno: polvere luminosa dentro il cervello.
+  for (let tries = 0, n = 0; n < 1100 && tries < 90000; tries++) {
+    const x = rnd(-0.6, 0.6), y = rnd(-0.55, 0.5), z = rnd(-0.8, 0.8);
+    if (!parts.some((o) => o.kind === 0 && inPart(o, x, y, z, 0.9))) continue;
+    if (tooClose(x, y, z, 0.034)) continue;
+    addPoint(x, y, z, 0, [0, 0, 0], rnd(0.5, 1.1));
+    n++;
+  }
+  const M = P.length;
+  // Colore fisso per zona: sfuma dalla fronte alla nuca.
+  for (const q of P) q.col = Math.max(0, Math.min(3, Math.floor(((q.z + 0.85) / 1.7) * 4)));
+  // Rete di connessioni: una parte dei puntini, ben distribuita, fa da nodo; ognuno è collegato ai 2-3 vicini più stretti.
+  const NET = [], ng = new Map(), NC = 0.07;
+  {
+    const order = P.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(srnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    const gk = (x, y, z) => cellKey(Math.floor(x / NC), Math.floor(y / NC), Math.floor(z / NC));
+    const around = (q, fn) => {
+      const ix = Math.floor(q.x / NC), iy = Math.floor(q.y / NC), iz = Math.floor(q.z / NC);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+        const L = ng.get(cellKey(ix + a, iy + b, iz + c));
+        if (L) for (const j of L) fn(j);
+      }
+    };
+    for (const i of order) {
+      const q = P[i];
+      let ok = true;
+      around(q, (j) => { if (ok && (P[j].x - q.x) ** 2 + (P[j].y - q.y) ** 2 + (P[j].z - q.z) ** 2 < NC * NC) ok = false; });
+      if (!ok) continue;
+      const k = gk(q.x, q.y, q.z);
+      if (!ng.has(k)) ng.set(k, []);
+      ng.get(k).push(i);
+      NET.push(i);
+      q.nb = [];
+    }
+    var edges = [];
+    const seen = new Set();
+    for (const i of NET) {
+      const a = P[i], best = [];
+      around(a, (j) => {
+        if (j === i) return;
+        const d = (P[j].x - a.x) ** 2 + (P[j].y - a.y) ** 2 + (P[j].z - a.z) ** 2;
+        if (best.length < 3 || d < best[2][1]) { best.push([j, d]); best.sort((p, q) => p[1] - q[1]); if (best.length > 3) best.pop(); }
+      });
+      const n = srnd() < 0.35 ? 3 : 2;
+      for (let k = 0; k < Math.min(n, best.length); k++) {
+        const j = best[k][0], key = i < j ? i * 16384 + j : j * 16384 + i;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        edges.push([i, j]);
+        a.nb.push(j); P[j].nb.push(i);
+      }
+    }
+  }
+  const dust = Array.from({ length: 140 }, () => ({ x: rnd(-1.7, 1.7), y: rnd(-1.3, 1.3), z: rnd(-1.7, 1.7), sx: 0, sy: 0 }));
+  // Impulsi: partono da un nodo, corrono lungo i filamenti e accendono i nodi; a volte proseguono verso i vicini.
   const pulses = [];
-
-  const pos = (c) => [c.bx + 0.025 * Math.sin(t * 0.6 * cur.drift + c.ph), c.by + 0.025 * Math.cos(t * 0.5 * cur.drift + c.ph * 1.3)];
-  function curve(e) {
-    const [ax, ay] = pos(cells[e.a]), [bx, by] = pos(cells[e.b]);
-    const mx = (ax + bx) / 2 - (by - ay) * e.bend, my = (ay + by) / 2 + (bx - ax) * e.bend;
-    return [ax, ay, mx, my, bx, by];
-  }
-  const at = (q, u) => {
-    const v = 1 - u;
-    return [v * v * q[0] + 2 * v * u * q[2] + u * u * q[4], v * v * q[1] + 2 * v * u * q[3] + u * u * q[5]];
-  };
   function fire(i, from) {
-    cells[i].fire = 1;
-    for (const e of cells[i].links) {
-      const j = e.a === i ? e.b : e.a;
-      if (j === from) continue;
-      if (Math.random() < cur.spread * 0.6 && pulses.length < 90) pulses.push({ e, from: i, u: 0, life: 1 });
+    P[i].fire = 1;
+    for (const j of P[i].nb) {
+      if (j !== from && pulses.length < 170 && Math.random() < 0.4) pulses.push({ a: i, b: j, u: 0 });
     }
-  }
-  function spawn(central) {
-    // Gli impulsi partono di preferenza dal centro quando Jarvis ascolta o parla.
-    let i = Math.floor(Math.random() * N);
-    if (central) {
-      const sorted = cells.map((c, k) => [k, c.bx * c.bx + c.by * c.by]).sort((p, q) => p[1] - q[1]);
-      i = sorted[Math.floor(Math.random() * 6)][0];
-    }
-    fire(i, -1);
   }
 
+  // Bagliori pronti da copiare.
+  const sprites = new Map();
+  function sprite(rgb) {
+    const k = rgb.join(",");
+    if (sprites.has(k)) return sprites.get(k);
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d"), rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, "rgba(255,255,255,1)");
+    rg.addColorStop(0.16, `rgba(${k},0.85)`);
+    rg.addColorStop(0.45, `rgba(${k},0.2)`);
+    rg.addColorStop(1, `rgba(${k},0)`);
+    g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+    sprites.set(k, c);
+    return c;
+  }
+
+  const LV = 6, COLS = 4;
+  const ALPHA = [0.16, 0.3, 0.48, 0.68, 0.88, 1];
+  const levelOf = (b) => Math.max(0, Math.min(LV - 1, Math.floor(b * 4.2)));
   function draw() {
     const m = cur, pal = PALETTES[cfg.palette] || PALETTES.aurora;
-    const S = Math.min(w, h) * 0.46, cx = w / 2, cy = h / 2;
-    const X = (x) => cx + x * S, Y = (y) => cy + y * S;
-    const col = (k, a) => {
-      const c = [0, 1, 2].map((n) => Math.round(pal.a[n] + (pal.b[n] - pal.a[n]) * k));
-      return `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a))})`;
-    };
+    const S = Math.min(w, h) * 0.54 * m.zoom, cx = w / 2, cy = h / 2;
+    const yaw = Math.PI / 2 - 0.28 + m.amp * Math.sin(ph), pitch = 0.2 + 0.07 * Math.sin(t * 0.21);
+    const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // Onde: gusci di luce che si allargano dal centro del cervello.
+    const rw = ripples.map((r) => r.R);
+    for (const q of P) {
+      const x1 = q.x * cyw + q.z * syw, z1 = -q.x * syw + q.z * cyw, yy = q.y - 0.06;
+      const y1 = yy * cp - z1 * sp, z2 = yy * sp + z1 * cp, f = 3.4 / (3.4 + z2);
+      q.sx = cx + x1 * S * f;
+      q.sy = cy - y1 * S * f;
+      q.ff = Math.max(0, Math.min(1, 0.5 - z2 / 1.7)); // 1 = davanti, 0 = dietro
+      let rim = 0;
+      if (q.type) { const nz1 = -q.nx * syw + q.nz * cyw, nz2 = q.ny * sp + nz1 * cp; rim = 1 - Math.abs(nz2); }
+      let b = q.type === 2 ? (0.4 + 0.6 * q.ff) * (0.95 + 0.9 * rim * rim) * 1.15 : (0.3 + 0.7 * q.ff) * (0.5 + 1.2 * rim * rim) * (q.type === 1 ? 0.72 : 0.45);
+      b *= 0.85 + 0.15 * Math.sin(t * 2.3 + q.tw); // leggero scintillio continuo
+      for (const R of rw) { const dd = Math.abs(q.r0 - R); if (dd < 0.06) b += 0.7 * (1 - dd / 0.06); }
+      q.b = b + q.fire * 0.9;
+    }
+    for (const q of dust) {
+      const x1 = q.x * cyw * 0.4 + q.z * syw * 0.4 + q.x * 0.6, y1 = q.y;
+      q.sx = cx + x1 * S; q.sy = cy - y1 * S;
+    }
+    const mix = (k, white) => [0, 1, 2].map((n) => Math.round((pal.a[n] + (pal.b[n] - pal.a[n]) * k) * (1 - white) + 255 * white)).join(",");
+
     ctx.globalCompositeOperation = "source-over";
     ctx.clearRect(0, 0, w, h);
-    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, S * 1.1);
-    halo.addColorStop(0, col(0.5, 0.09 * m.bright));
-    halo.addColorStop(1, col(0.5, 0));
+    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, S * 1.05);
+    halo.addColorStop(0, `rgba(${mix(0.5, 0)},${0.1 * m.bright})`);
+    halo.addColorStop(1, `rgba(${mix(0.5, 0)},0)`);
     ctx.fillStyle = halo;
     ctx.fillRect(0, 0, w, h);
-    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = `rgba(${mix(0.3, 0.3)},0.28)`;
+    ctx.beginPath();
+    for (const q of dust) { ctx.moveTo(q.sx, q.sy); ctx.arc(q.sx, q.sy, 0.6 * dpr, 0, 6.2832); }
+    ctx.fill();
 
-    // Filamenti.
-    for (const e of edges) {
-      const q = curve(e), z = (cells[e.a].z + cells[e.b].z) / 2;
-      const lit = Math.max(cells[e.a].fire, cells[e.b].fire);
-      ctx.strokeStyle = col(z, (0.10 + 0.14 * (1 - z) + lit * 0.25) * m.bright);
-      ctx.lineWidth = dpr * (0.8 + (1 - z) * 0.8);
-      ctx.beginPath(); ctx.moveTo(X(q[0]), Y(q[1])); ctx.quadraticCurveTo(X(q[2]), Y(q[3]), X(q[4]), Y(q[5])); ctx.stroke();
+    ctx.globalCompositeOperation = "lighter";
+    // Filamenti della rete, divisi per profondità: quelli dietro più tenui.
+    const LN = 4, lines = Array.from({ length: LN }, () => new Path2D());
+    for (const [i, j] of edges) {
+      const a = P[i], b = P[j], k = Math.min(LN - 1, Math.floor(((a.ff + b.ff) / 2) * LN));
+      lines[k].moveTo(a.sx, a.sy); lines[k].lineTo(b.sx, b.sy);
     }
-    // Neuroni con dendriti.
-    for (const c of cells) {
-      const [x, y] = pos(c), near = 1 - c.z, f = c.fire;
-      ctx.strokeStyle = col(c.z, (0.18 + 0.3 * f) * m.bright * (0.5 + near * 0.5));
-      ctx.lineWidth = dpr * 0.9;
-      ctx.beginPath();
-      for (const d of c.dend) {
-        const x1 = x + Math.cos(d.a) * d.l, y1 = y + Math.sin(d.a) * d.l;
-        ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x1), Y(y1));
-        ctx.lineTo(X(x1 + Math.cos(d.b) * d.l2), Y(y1 + Math.sin(d.b) * d.l2));
-      }
-      ctx.stroke();
-      const r = dpr * (1.8 + near * 2.6) * (1 + f * 0.6);
-      if (f > 0.05) {
-        const g = ctx.createRadialGradient(X(x), Y(y), 0, X(x), Y(y), r * 7);
-        g.addColorStop(0, col(c.z, 0.55 * f * m.bright));
-        g.addColorStop(1, col(c.z, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(X(x), Y(y), r * 7, 0, 6.2832); ctx.fill();
-      }
-      ctx.fillStyle = f > 0.3 ? `rgba(240,252,255,${0.6 + 0.4 * f})` : col(c.z, (0.45 + 0.4 * near) * m.bright);
-      ctx.beginPath(); ctx.arc(X(x), Y(y), r, 0, 6.2832); ctx.fill();
+    ctx.lineWidth = 0.5 * dpr;
+    for (let k = 0; k < LN; k++) {
+      ctx.strokeStyle = `rgba(${mix(1 - k / (LN - 1), 0.1)},${(0.05 + k * 0.065) * m.bright})`;
+      ctx.stroke(lines[k]);
     }
-    // Impulsi con una breve scia.
+    // Puntini, raggruppati per colore e luminosità: pieghe nel colore della zona, nebulosa quasi bianca.
+    const N2 = COLS * LV, fold = Array.from({ length: N2 }, () => new Path2D()), neb = Array.from({ length: N2 }, () => new Path2D());
+    const glow = [];
+    for (const q of P) {
+      const l = levelOf(q.b), r = q.s * (0.55 + 0.6 * q.ff) * dpr * 0.8;
+      (q.type === 2 ? fold : neb)[q.col * LV + l].rect(q.sx - r, q.sy - r, r * 2, r * 2);
+      if (q.fire > 0.1 || (q.s > 1.5 && q.ff > 0.3)) glow.push(q);
+    }
+    for (let k = 0; k < N2; k++) {
+      const c = (k / LV) | 0, l = k % LV, a = ALPHA[l] * m.bright;
+      ctx.fillStyle = `rgba(${mix(c / (COLS - 1), l >= LV - 1 ? 0.4 : l === LV - 2 ? 0.15 : 0)},${a})`; ctx.fill(fold[k]);
+      ctx.fillStyle = `rgba(${mix(c / (COLS - 1), 0.45)},${a * 0.85})`; ctx.fill(neb[k]);
+    }
+    // Aloni: puntini accesi e stelle più grandi davanti.
+    const sA = sprite(pal.a), sB = sprite(pal.b);
+    for (const q of glow) {
+      const lit = q.fire > 0.1, r = lit ? (2.2 + 4.5 * q.fire) * dpr * (0.55 + 0.5 * q.ff) : q.s * (1.6 + 2 * q.ff) * dpr;
+      ctx.globalAlpha = Math.min(1, lit ? 0.75 * q.fire * m.bright * (0.35 + 0.65 * q.ff) : 0.4 * q.b * m.bright);
+      ctx.drawImage(q.col < 2 ? sA : sB, q.sx - r, q.sy - r, r * 2, r * 2);
+    }
+    // Impulsi lungo i filamenti.
     for (const p of pulses) {
-      const q = curve(p.e), fwd = p.from === p.e.a;
-      const u1 = fwd ? p.u : 1 - p.u, u0 = fwd ? Math.max(0, p.u - 0.18) : Math.min(1, 1 - p.u + 0.18);
-      const [x1, y1] = at(q, u1), [x0, y0] = at(q, u0);
-      const grad = ctx.createLinearGradient(X(x0), Y(y0), X(x1), Y(y1));
-      grad.addColorStop(0, col(0.3, 0));
-      grad.addColorStop(1, `rgba(235,250,255,${0.9 * m.bright})`);
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.2 * dpr;
-      ctx.beginPath(); ctx.moveTo(X(x0), Y(y0)); ctx.lineTo(X(x1), Y(y1)); ctx.stroke();
+      const a = P[p.a], b = P[p.b], x = a.sx + (b.sx - a.sx) * p.u, y = a.sy + (b.sy - a.sy) * p.u;
+      const ffp = a.ff + (b.ff - a.ff) * p.u, r = 2.6 * dpr * (0.6 + 0.5 * ffp);
+      ctx.globalAlpha = 0.9 * m.bright * (0.4 + 0.6 * ffp);
+      ctx.drawImage(sB, x - r, y - r, r * 2, r * 2);
     }
+    ctx.globalAlpha = 1;
+    // Bagliore diffuso (bloom): una copia piccola e sfocata del disegno, sommata sopra.
+    bx.globalCompositeOperation = "copy";
+    if (blurOK) bx.filter = "blur(2.5px)";
+    bx.drawImage(cv, 0, 0, bc.width, bc.height);
+    ctx.globalAlpha = 1.0 * m.bright;
+    ctx.drawImage(bc, 0, 0, w, h);
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   }
 
@@ -282,24 +450,30 @@ const net = (() => {
     const dt = 1 / 60, slow = calm ? 0.25 : 1;
     t += dt * slow;
     for (const key of Object.keys(goal)) cur[key] += (goal[key] - cur[key]) * 0.05;
+    ph += cur.osc * dt * slow;
     spawnAcc += cur.rate * dt * slow;
-    while (spawnAcc >= 1) { spawnAcc -= 1; spawn(state === "listening" || state === "speaking"); }
-    for (const c of cells) c.fire *= 0.93;
+    while (spawnAcc >= 1) { spawnAcc -= 1; fire(NET[Math.floor(Math.random() * NET.length)], -1); }
+    sAcc += cur.sparks * dt * slow;
+    while (sAcc >= 1) { sAcc -= 1; const q = P[Math.floor(Math.random() * M)]; q.fire = Math.max(q.fire, 0.5 + Math.random() * 0.5); }
+    wAcc += cur.waves * dt * slow;
+    while (wAcc >= 1) { wAcc -= 1; ripples.push({ R: 0 }); }
+    for (let k = ripples.length - 1; k >= 0; k--) { ripples[k].R += 0.75 * dt * slow; if (ripples[k].R > 1.1) ripples.splice(k, 1); }
+    for (const q of P) if (q.fire > 0) q.fire = q.fire < 0.03 ? 0 : q.fire * 0.93;
     for (let k = pulses.length - 1; k >= 0; k--) {
       const p = pulses[k];
-      p.u += cur.speed * dt * slow * 1.6;
-      if (p.u >= 1) {
-        pulses.splice(k, 1);
-        fire(p.from === p.e.a ? p.e.b : p.e.a, p.from);
-      }
+      p.u += cur.speed * dt * slow * 3;
+      if (p.u >= 1) { pulses.splice(k, 1); fire(p.b, p.a); }
     }
     draw();
     raf = requestAnimationFrame(frame);
   }
+  const bc = document.createElement("canvas"), bx = bc.getContext("2d"), blurOK = "filter" in bx;
   function size() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     w = cv.width = Math.round(cv.clientWidth * dpr);
     h = cv.height = Math.round(cv.clientHeight * dpr);
+    bc.width = Math.max(1, Math.round(w / 4));
+    bc.height = Math.max(1, Math.round(h / 4));
   }
   new ResizeObserver(size).observe(cv);
   size();
@@ -309,9 +483,10 @@ const net = (() => {
   });
   raf = requestAnimationFrame(frame);
   return {
-    mode(s) { goal = MODES[s] || MODES.idle; },
-    // Ogni parola di Jarvis fa partire una piccola raffica di impulsi dal centro.
-    kick() { spawn(true); if (Math.random() < 0.5) spawn(true); },
+    mode(s) { goal = MODES[s] || MODES.idle; if (s === "listening") ripples.push({ R: 0 }); },
+    // Ogni parola di Jarvis: un'onda di luce e qualche nodo che si accende.
+    kick() { if (!ripples.length || ripples[ripples.length - 1].R > 0.25) ripples.push({ R: 0 }); for (let k = 0; k < 4; k++) fire(NET[Math.floor(Math.random() * NET.length)], -1); },
+    count: () => [M, NET.length, edges.length],
   };
 })();
 
@@ -346,7 +521,9 @@ function loadVoices() {
   if (!TTS) return;
   voices = speechSynthesis.getVoices().filter((v) => (v.lang || "").toLowerCase().startsWith("it"));
   if (!cfg.voice || !voices.some((v) => v.name === cfg.voice)) {
-    const pick = voices.find((v) => /luca/i.test(v.name)) || voices.find((v) => /premium|enhanced|migliorat/i.test(v.name)) || voices[0];
+    // La voce maschile italiana di qualità più alta disponibile: prima Premium, poi Migliorata.
+    const score = (v) => (/luca/i.test(v.name) ? 4 : 0) + (/premium/i.test(v.name + v.voiceURI) ? 3 : 0) + (/enhanced|migliorat|avanzat/i.test(v.name + v.voiceURI) ? 2 : 0);
+    const pick = voices.slice().sort((a, b) => score(b) - score(a))[0];
     cfg.voice = pick ? pick.name : "";
   }
   $("voice").innerHTML = voices.length
@@ -377,13 +554,23 @@ function speak(text, done) {
     u.lang = voice ? voice.lang : "it-IT";
     if (voice) u.voice = voice;
     u.rate = cfg.rate;
-    u.pitch = 0.95;
+    u.pitch = cfg.pitch;
     u.onend = next;
     u.onerror = finish;
     u.onboundary = () => net.kick(0.35);
     speechSynthesis.speak(u);
   };
   next();
+}
+
+// ---------- Stop: un secondo tocco spegne il microfono e ferma tutto ----------
+function stopAll(msg) {
+  setState("idle", msg || LABELS.idle);
+  heard = "";
+  $("live").textContent = "";
+  if (rec) { try { rec.abort(); } catch { /* già fermo */ } rec = null; }
+  if (ctl) { ctl.abort(); ctl = null; }
+  if (TTS) speechSynthesis.cancel();
 }
 
 // ---------- Ascolto ----------
@@ -409,6 +596,7 @@ function listen(again) {
   };
   rec.onerror = (e) => {
     heard = "";
+    if (e.error === "aborted" || state !== "listening") return;
     const msg = e.error === "not-allowed" || e.error === "service-not-allowed"
       ? "Microfono non consentito: lo autorizzi e attivi Dettatura (Impostazioni › Generali › Tastiera)"
       : e.error === "no-speech" ? "Non ho sentito nulla. Tocchi per riprovare" : "Non ho capito bene. Tocchi per riprovare";
@@ -419,7 +607,9 @@ function listen(again) {
     rec = null;
     $("live").textContent = "";
     if (state !== "listening") return;
-    if (t) ask(t); else setState("idle");
+    // Dire "stop", "basta" o "fermati" chiude senza disturbare Jarvis.
+    if (/^\s*(stop|basta|fermati|ferma|zitto|annulla)\s*[.!]*\s*$/i.test(t)) { stopAll("Fermato. Tocchi per parlare"); return; }
+    if (t) ask(t, true); else setState("idle");
   };
   try {
     rec.start();
@@ -431,31 +621,38 @@ function listen(again) {
 }
 
 // ---------- Domanda a Jarvis ----------
-async function ask(text) {
+// spoken = true se la domanda è arrivata a voce: allora Jarvis risponde parlando; se è scritta, risponde solo per iscritto.
+async function ask(text, spoken) {
   add("me", text);
   setState("thinking");
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 90000);
+  const mine = new AbortController();
+  ctl = mine;
+  let late = false;
+  const timer = setTimeout(() => { late = true; mine.abort(); }, 90000);
   try {
     const res = await fetch(API, {
       method: "POST",
       headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" },
       body: JSON.stringify({ text }),
-      signal: ctl.signal,
+      signal: mine.signal,
     });
     if (res.status === 401) { setState("idle", "Codice non valido: scriva /app a Jarvis su Telegram"); showSetup(); return; }
     if (!res.ok) throw new Error("http " + res.status);
     const j = await res.json();
+    if (ctl !== mine) return; // fermato da Lei mentre Jarvis pensava
     add("jarvis", j.testo || j.speech || "");
+    if (!spoken) { setState("idle"); return; }
     setState("speaking");
     speak(j.speech || "", () => {
       if (state !== "speaking") return;
       if (cfg.loop && j.expect_reply) listen(true); else setState("idle");
     });
   } catch (e) {
-    setState("idle", e && e.name === "AbortError" ? "Jarvis ci sta mettendo troppo. Riprovi" : "Non riesco a raggiungere Jarvis. Controlli la connessione");
+    if (ctl !== mine && !late) return; // fermato da Lei: nessun messaggio di errore
+    setState("idle", late ? "Jarvis ci sta mettendo troppo. Riprovi" : "Non riesco a raggiungere Jarvis. Controlli la connessione");
   } finally {
     clearTimeout(timer);
+    if (ctl === mine) ctl = null;
   }
 }
 
@@ -482,9 +679,9 @@ $("setupForm").addEventListener("submit", (e) => {
 $("orb").addEventListener("click", () => {
   unlock();
   if (!cfg.token) { showSetup(); return; }
-  if (state === "speaking") { setState("idle"); if (TTS) speechSynthesis.cancel(); return; }
-  if (state === "listening") { if (rec) rec.stop(); return; }
-  if (state === "thinking") return;
+  // Secondo tocco: stop. Microfono spento, risposta in arrivo ignorata, voce interrotta.
+  if (state === "listening" || state === "thinking") { stopAll("Fermato. Tocchi per parlare"); return; }
+  if (state === "speaking") { stopAll(); return; }
   listen(false);
 });
 
@@ -496,14 +693,14 @@ $("form").addEventListener("submit", (e) => {
   if (!cfg.token) { showSetup(); return; }
   $("text").value = "";
   $("text").blur();
-  if (state === "speaking" && TTS) { setState("idle"); speechSynthesis.cancel(); }
-  if (state === "listening" && rec) { setState("idle"); rec.abort(); }
-  ask(t);
+  if (state === "speaking" || state === "listening") stopAll();
+  ask(t, false);
 });
 
 $("gear").addEventListener("click", () => {
   loadVoices();
   $("rate").value = String(cfg.rate);
+  $("pitch").value = String(cfg.pitch);
   $("loop").checked = cfg.loop;
   $("settings").hidden = false;
 });
@@ -512,14 +709,22 @@ $("palette").value = PALETTES[cfg.palette] ? cfg.palette : "aurora";
 $("palette").addEventListener("change", (e) => { cfg.palette = e.target.value; store.set("palette", cfg.palette); });
 $("voice").addEventListener("change", (e) => { cfg.voice = e.target.value; store.set("voice", cfg.voice); });
 $("rate").addEventListener("input", (e) => { cfg.rate = Number(e.target.value); store.set("rate", cfg.rate); });
+$("pitch").addEventListener("input", (e) => { cfg.pitch = Number(e.target.value); store.set("pitch", cfg.pitch); });
 $("loop").addEventListener("change", (e) => { cfg.loop = e.target.checked; store.set("loop", cfg.loop); });
 $("try").addEventListener("click", () => {
   unlock();
   setState("speaking");
-  speak("Buonasera, sono Jarvis. Come posso esserle utile?", () => setState("idle"));
+  speak("Buonasera, signore. Sono Jarvis. Come posso esserle utile?", () => setState("idle"));
 });
 $("close").addEventListener("click", () => { $("settings").hidden = true; });
 $("reset").addEventListener("click", () => { cfg.token = ""; store.set("token", ""); $("settings").hidden = true; showSetup(); });
+
+// Sul Mac: barra spaziatrice per parlare o fermare, Esc per fermare.
+document.addEventListener("keydown", (e) => {
+  if (!$("setup").hidden || !$("settings").hidden || document.activeElement === $("text")) return;
+  if (e.code === "Space") { e.preventDefault(); $("orb").click(); }
+  if (e.key === "Escape" && state !== "idle") stopAll();
+});
 
 if (TTS) { loadVoices(); speechSynthesis.addEventListener("voiceschanged", loadVoices); }
 setState("idle", SR ? LABELS.idle : "Tocchi il campo in basso e usi il microfono della tastiera");
