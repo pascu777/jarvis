@@ -102,15 +102,27 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
 <div class="sheet" id="settings" hidden>
   <div class="card">
     <h2>Impostazioni</h2>
-    <label for="voice">Voce di Jarvis</label>
-    <select id="voice"></select>
-    <p id="voiceInfo" style="margin:4px 0 0;font-size:12px"></p>
+    <label for="engine">Voce</label>
+    <select id="engine">
+      <option value="server">Voce di Jarvis (generata dal server, naturale)</option>
+      <option value="device">Voce del dispositivo</option>
+    </select>
+    <div id="serverBox">
+      <label for="svoice">Quale voce</label>
+      <select id="svoice"></select>
+      <p class="hint" id="serverInfo"></p>
+    </div>
+    <div id="deviceBox">
+      <label for="voice">Voce del dispositivo</label>
+      <select id="voice"></select>
+      <p id="voiceInfo" style="margin:4px 0 0;font-size:12px"></p>
+      <label for="pitch">Tono della voce (più a sinistra = più grave)</label>
+      <input id="pitch" type="range" min="0.6" max="1.2" step="0.02">
+      <label for="rate">Velocità della voce</label>
+      <input id="rate" type="range" min="0.8" max="1.3" step="0.05">
+    </div>
     <label for="palette">Colori</label>
     <select id="palette"></select>
-    <label for="pitch">Tono della voce (più a sinistra = più grave)</label>
-    <input id="pitch" type="range" min="0.6" max="1.2" step="0.02">
-    <label for="rate">Velocità della voce</label>
-    <input id="rate" type="range" min="0.8" max="1.3" step="0.05">
     <label class="check"><input id="loop" type="checkbox"> Conversazione continua: dopo una domanda di Jarvis torno in ascolto</label>
     <h3>Risposte</h3>
     <label class="check"><input id="onlyVoice" type="checkbox"> Rispondi solo a voce</label>
@@ -130,7 +142,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
       <button class="btn" id="close" type="button">Chiudi</button>
     </div>
     <div class="row"><button class="btn" id="reset" type="button">Cambia codice</button></div>
-    <p style="margin:16px 0 0;font-size:13px">Voci migliori: su iPhone, Impostazioni › Accessibilità › Lettura e voce (nei sistemi meno recenti «Contenuti letti») › Voci › Italiano › Luca, versione Migliorata o Premium. Su Mac, Impostazioni di Sistema › Accessibilità › Lettura e voce › Voce di sistema › Gestisci voci. Poi chiuda e riapra Jarvis e la scelga qui sopra.</p>
+    <p style="margin:16px 0 0;font-size:13px">Safari dà alle app web solo poche voci del dispositivo (su iPhone spesso solo Alice), anche se ne ha scaricate altre: per questo la voce consigliata è quella generata dal server. Se il server non risponde, Jarvis usa da solo la voce del dispositivo.</p>
     <p id="ver" style="margin:10px 0 0;font-size:12px;opacity:.6"></p>
   </div>
 </div>
@@ -138,13 +150,13 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 18;
+const APP_VERSION = 19;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("jarvis." + k, JSON.stringify(v)); } catch { /* memoria non disponibile */ } },
 };
-const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 0.95), pitch: store.get("pitch", 0.82), loop: store.get("loop", true), palette: store.get("palette", "aurora"), reply: store.get("reply", "auto"), intro: store.get("intro", false) };
+const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 0.95), pitch: store.get("pitch", 0.82), loop: store.get("loop", true), palette: store.get("palette", "aurora"), reply: store.get("reply", "auto"), intro: store.get("intro", false), engine: store.get("engine", "server"), svoice: store.get("svoice", "Charon") };
 // Versione 2 della voce: più grave, calma e posata. Una volta sola si riparte dalla nuova scelta automatica.
 if (!store.get("voice2", false)) { cfg.voice = ""; cfg.rate = 0.95; cfg.pitch = 0.82; store.set("voice", ""); store.set("rate", 0.95); store.set("pitch", 0.82); store.set("voice2", true); }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -730,7 +742,7 @@ const music = (() => {
     get name() { return name; },
     has: () => !!name,
     // Va chiamata dentro un tocco: su iPhone l'audio parte solo così la prima volta.
-    unlock() { const c = context(); if (c && c.state === "suspended") c.resume().catch(() => {}); ready(); },
+    unlock() { if (!name) return; const c = context(); if (c && c.state === "suspended") c.resume().catch(() => {}); ready(); },
     async load(file) {
       const b = await decode(file);
       if (!b) throw new Error("audio");
@@ -742,6 +754,7 @@ const music = (() => {
     async play(seconds = 15) {
       const b = await ready(), c = context();
       if (!b || !c) return;
+      audioMode("playback");
       if (c.state === "suspended") { try { await c.resume(); } catch { /* nessun audio */ } }
       this.stop();
       src = c.createBufferSource();
@@ -775,8 +788,70 @@ const music = (() => {
   };
 })();
 
+// ---------- Voce di Jarvis dal server ----------
+// Safari dà alle pagine web solo poche voci di bassa qualità (su iPhone spesso solo Alice). La voce vera la genera il
+// server (Google, voci Chirp 3 HD) e qui si riproduce come un normale file audio. Se il server non risponde,
+// si usa la voce del dispositivo.
+const VOICE_API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/voce-audio";
+// iPhone: di norma l'audio delle pagine web tace con il silenzioso attivo. Mentre Jarvis parla o suona la canzone
+// si chiede la modalità "riproduzione" (come un video); prima di ascoltare si torna a quella automatica.
+function audioMode(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* non supportato */ } }
+const SERVER_VOICES = [["Charon", "Charon: profonda e pacata"], ["Orus", "Orus: decisa"], ["Algenib", "Algenib: un po' roca"],
+  ["Iapetus", "Iapetus: chiara"], ["Alnilam", "Alnilam: ferma"], ["Enceladus", "Enceladus: morbida"],
+  ["Sadaltager", "Sadaltager: posata"], ["Rasalgethi", "Rasalgethi: da annunciatore"]];
+const player = new Audio();
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+let playerReady = false, serverOffUntil = 0;
+// Su iPhone l'audio parte da solo solo se è già partito una volta dentro un tocco: si suona un attimo di silenzio.
+function unlockPlayer() {
+  if (playerReady) return;
+  playerReady = true;
+  player.src = SILENCE;
+  player.play().catch(() => { playerReady = false; });
+}
+async function fetchVoice(text) {
+  if (cfg.engine !== "server" || !text.trim() || Date.now() < serverOffUntil) return null;
+  try {
+    const r = await fetch(VOICE_API, {
+      method: "POST",
+      headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" },
+      body: JSON.stringify({ text, voice: cfg.svoice }),
+    });
+    if (r.status === 503) { serverOffUntil = Date.now() + 10 * 60 * 1000; return null; } // voce non ancora attivata
+    if (!r.ok) return null;
+    return URL.createObjectURL(await r.blob());
+  } catch { return null; }
+}
+// Parla: con la voce del server se c'è, altrimenti con quella del dispositivo. `audio` è la voce già chiesta al server.
+async function say(text, done, audio) {
+  const url = await (audio || fetchVoice(text));
+  if (state !== "speaking") { if (url) URL.revokeObjectURL(url); return; }
+  if (!url) { speak(text, done); return; }
+  let over = false;
+  const tick = setInterval(() => {
+    if (state !== "speaking") { player.pause(); end(); } else if (Math.random() < 0.6) net.kick();
+  }, 180);
+  function end() {
+    if (over) return;
+    over = true;
+    clearInterval(tick);
+    player.onended = player.onerror = null;
+    URL.revokeObjectURL(url);
+    if (state === "speaking") done();
+  }
+  player.onended = end;
+  player.onerror = end;
+  audioMode("playback");
+  player.src = url;
+  player.play().catch(() => { // l'audio non è partito: si ripiega sulla voce del dispositivo
+    over = true; clearInterval(tick); URL.revokeObjectURL(url);
+    speak(text, done);
+  });
+}
+
 // Su iPhone la voce si sblocca solo dentro un tocco: la prima volta si pronuncia una frase vuota.
 function unlock() {
+  unlockPlayer();
   music.unlock();
   if (unlocked || !TTS) return;
   unlocked = true;
@@ -787,6 +862,7 @@ function unlock() {
 
 function speak(text, done) {
   if (!TTS || !text.trim()) { done(); return; }
+  audioMode("playback");
   speechSynthesis.cancel();
   const parts = text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
   if (!voices.length) loadVoices(); // su iPhone l'elenco delle voci a volte arriva in ritardo
@@ -816,6 +892,7 @@ function stopAll(msg) {
   if (rec) { try { rec.abort(); } catch { /* già fermo */ } rec = null; }
   if (ctl) { ctl.abort(); ctl = null; }
   if (TTS) speechSynthesis.cancel();
+  player.pause();
   music.stop();
 }
 
@@ -827,6 +904,7 @@ function listen(again) {
     return;
   }
   heard = "";
+  audioMode("auto");
   rec = new SR();
   rec.lang = "it-IT";
   rec.interimResults = true;
@@ -918,6 +996,7 @@ async function ask(text, spoken) {
     if (!res.ok) throw new Error("http " + res.status);
     const j = await res.json();
     if (ctl !== mine) return; // fermato da Lei mentre Jarvis pensava
+    const audio = voice ? fetchVoice(j.speech || "") : null; // la voce si prepara intanto, anche durante la canzone
     if (tune) { await tune; if (ctl !== mine) return; } // Jarvis parla quando la canzone è sfumata
     const reply = j.testo || j.speech || "";
     log("jarvis", reply, !voice);
@@ -925,10 +1004,10 @@ async function ask(text, spoken) {
     const links = onlyLinks(reply);
     if (links) add("jarvis", links);
     setState("speaking");
-    speak(j.speech || "", () => {
+    say(j.speech || "", () => {
       if (state !== "speaking") return;
       if (cfg.loop && j.expect_reply) listen(true); else setState("idle");
-    });
+    }, audio);
   } catch (e) {
     if (ctl !== mine && !late) return; // fermato da Lei: nessun messaggio di errore
     music.stop();
@@ -985,6 +1064,11 @@ $("gear").addEventListener("click", () => {
   $("rate").value = String(cfg.rate);
   $("pitch").value = String(cfg.pitch);
   $("loop").checked = cfg.loop;
+  $("engine").value = cfg.engine;
+  $("svoice").innerHTML = SERVER_VOICES.map(([v, label]) => `<option value="${v}">${esc(label)}</option>`).join("");
+  $("svoice").value = cfg.svoice;
+  voiceBoxes();
+  serverInfo();
   $("onlyVoice").checked = cfg.reply === "voce";
   $("onlyText").checked = cfg.reply === "testo";
   $("intro").checked = cfg.intro;
@@ -1007,6 +1091,22 @@ for (const [id, other, mode] of [["onlyVoice", "onlyText", "voce"], ["onlyText",
     store.set("reply", cfg.reply);
   });
 }
+function voiceBoxes() {
+  $("serverBox").hidden = cfg.engine !== "server";
+  $("deviceBox").hidden = cfg.engine === "server";
+}
+async function serverInfo() {
+  $("serverInfo").textContent = "Controllo la voce del server…";
+  try {
+    const j = await (await fetch(VOICE_API, { cache: "no-store" })).json();
+    $("serverInfo").textContent = j.configured
+      ? "Attiva. Prema «Prova la voce» per sentirla."
+      : "Non ancora attiva: manca la chiave di Google sul server. Intanto Jarvis usa la voce del dispositivo.";
+    if (j.configured) serverOffUntil = 0;
+  } catch { $("serverInfo").textContent = "Non riesco a raggiungere il server: intanto Jarvis usa la voce del dispositivo."; }
+}
+$("engine").addEventListener("change", (e) => { cfg.engine = e.target.value; store.set("engine", cfg.engine); voiceBoxes(); });
+$("svoice").addEventListener("change", (e) => { cfg.svoice = e.target.value; store.set("svoice", cfg.svoice); });
 $("intro").addEventListener("change", (e) => { cfg.intro = e.target.checked; store.set("intro", cfg.intro); });
 function songInfo(msg) {
   $("songInfo").textContent = msg || (music.has() ? "Canzone caricata: " + music.name : "Nessuna canzone caricata: prema «Carica la canzone» e scelga il file.");
@@ -1031,7 +1131,7 @@ $("trySong").addEventListener("click", () => {
 $("try").addEventListener("click", () => {
   unlock();
   setState("speaking");
-  speak("Buonasera, signore. Sono Jarvis. Come posso esserle utile?", () => setState("idle"));
+  say("Buonasera, signore. Sono Jarvis. Come posso esserle utile?", () => setState("idle"));
 });
 $("close").addEventListener("click", () => { $("settings").hidden = true; });
 $("reset").addEventListener("click", () => { cfg.token = ""; store.set("token", ""); $("settings").hidden = true; showSetup(); });
