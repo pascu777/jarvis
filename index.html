@@ -517,17 +517,28 @@ function add(who, text) {
 }
 
 // ---------- Voce di Jarvis ----------
+// Su iPhone e Mac la stessa voce può esserci in più versioni con lo stesso nome (es. "Luca" normale e "Luca"
+// Migliorata): per distinguerle si usa il loro identificativo, non il nome.
+const voiceId = (v) => v.voiceURI || v.name;
+const voiceQuality = (v) => /premium/i.test(v.voiceURI + " " + v.name) ? "Premium" : /enhanced|migliorat|avanzat/i.test(v.voiceURI + " " + v.name) ? "Migliorata" : "";
 function loadVoices() {
   if (!TTS) return;
   voices = speechSynthesis.getVoices().filter((v) => (v.lang || "").toLowerCase().startsWith("it"));
-  if (!cfg.voice || !voices.some((v) => v.name === cfg.voice)) {
+  if (!cfg.voice || !voices.some((v) => voiceId(v) === cfg.voice)) {
     // La voce maschile italiana di qualità più alta disponibile: prima Premium, poi Migliorata.
-    const score = (v) => (/luca/i.test(v.name) ? 4 : 0) + (/premium/i.test(v.name + v.voiceURI) ? 3 : 0) + (/enhanced|migliorat|avanzat/i.test(v.name + v.voiceURI) ? 2 : 0);
+    const score = (v) => (/luca/i.test(v.name) ? 4 : 0) + ({ Premium: 3, Migliorata: 2 }[voiceQuality(v)] || 0);
     const pick = voices.slice().sort((a, b) => score(b) - score(a))[0];
-    cfg.voice = pick ? pick.name : "";
+    cfg.voice = pick ? voiceId(pick) : "";
   }
+  const seen = {};
   $("voice").innerHTML = voices.length
-    ? voices.map((v) => `<option value="${esc(v.name)}">${esc(v.name)}</option>`).join("")
+    ? voices.map((v) => {
+        const q = voiceQuality(v);
+        let label = q && !new RegExp(q, "i").test(v.name) ? `${v.name} · ${q}` : v.name;
+        seen[label] = (seen[label] || 0) + 1;
+        if (seen[label] > 1) label += ` (${seen[label]})`;
+        return `<option value="${esc(voiceId(v))}">${esc(label)}</option>`;
+      }).join("")
     : '<option value="">Voce italiana predefinita</option>';
   $("voice").value = cfg.voice;
 }
@@ -545,7 +556,8 @@ function speak(text, done) {
   if (!TTS || !text.trim()) { done(); return; }
   speechSynthesis.cancel();
   const parts = text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
-  const voice = voices.find((v) => v.name === cfg.voice);
+  if (!voices.length) loadVoices(); // su iPhone l'elenco delle voci a volte arriva in ritardo
+  const voice = voices.find((v) => voiceId(v) === cfg.voice);
   let i = 0, over = false;
   const finish = () => { if (!over) { over = true; done(); } };
   const next = () => {
