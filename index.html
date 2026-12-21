@@ -115,7 +115,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
     <h3>Risposte</h3>
     <label class="check"><input id="onlyVoice" type="checkbox"> Rispondi solo a voce</label>
     <label class="check"><input id="onlyText" type="checkbox"> Rispondi solo per iscritto</label>
-    <p class="hint">Se nessuna delle due è selezionata, risponde a voce quando parla e per iscritto quando scrive.</p>
+    <p class="hint">Se nessuna delle due è selezionata, risponde a voce quando parla e per iscritto quando scrive, mai in entrambi i modi. Parlando può chiedere «scrivimi la risposta» o «scrivi la conversazione in chat».</p>
     <h3>Musica d'ingresso</h3>
     <p class="hint" id="songInfo"></p>
     <div class="row" style="margin-top:12px">
@@ -124,7 +124,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
       <input id="songFile" type="file" accept="audio/*,.mp3,.m4a" hidden>
     </div>
     <label class="check"><input id="intro" type="checkbox"> All'inizio di ogni conversazione parte la canzone</label>
-    <p class="hint">Dicendo «Wake up, daddy is home» parte sempre, poi sfuma e parla Jarvis. La canzone resta salvata solo su questo dispositivo, non su GitHub.</p>
+    <p class="hint">Dicendo «Wake up, daddy is home» parte sempre, poi sfuma e Jarvis fa il recap: impegni di oggi, mail importanti, promemoria e lavori ancora aperti. Il recap lo fa anche se gli dice «recap». La canzone resta salvata solo su questo dispositivo, non su GitHub.</p>
     <div class="row">
       <button class="btn main" id="try" type="button">Prova la voce</button>
       <button class="btn" id="close" type="button">Chiudi</button>
@@ -138,7 +138,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -599,6 +599,29 @@ function render(text) {
   return (out + esc(text.slice(last))).replace(/\n/g, "<br>");
 }
 
+// La conversazione resta tutta in memoria; sullo schermo compare solo la parte "scritta".
+// Se Lei lo chiede ("scrivi la conversazione in chat") si mostra tutto.
+const history = [];
+function log(who, text, show) {
+  history.push({ who, text, shown: !!show });
+  if (history.length > 200) history.shift();
+  if (show) add(who, text);
+}
+function showAll() {
+  $("log").textContent = "";
+  for (const h of history) { h.shown = true; add(h.who, h.text); }
+}
+function showLast() {
+  const i = history.map((h) => h.who).lastIndexOf("jarvis");
+  if (i < 0) return false;
+  const q = i > 0 && history[i - 1].who === "me" ? history[i - 1] : null;
+  if (q && !q.shown) { q.shown = true; add("me", q.text); }
+  if (!history[i].shown) { history[i].shown = true; add("jarvis", history[i].text); }
+  return true;
+}
+// Nelle risposte a voce si mostrano solo i link (voli, hotel…), come pulsanti: il resto non si scrive.
+const onlyLinks = (text) => [...text.matchAll(/\[([^\]\n]{1,200})\]\((https:\/\/[^\s()]+)\)/g)].map((m) => m[0]).join("\n");
+
 function add(who, text) {
   const div = document.createElement("div");
   div.className = "msg " + who;
@@ -853,10 +876,29 @@ const isDaddy = (t) => {
   return (daddy && home) || (wake && daddy);
 };
 const NEW_TALK = 15 * 60 * 1000; // dopo un quarto d'ora di silenzio è una nuova conversazione
+// Recap: impegni, mail, promemoria e lavori aperti. Lo chiede "recap" e, dopo il saluto, "wake up daddy is home".
+const isRecap = (t) => /^\s*(jarvis[,\s]*)?((fammi|fai|dammi|facciamo)\s+)?(il\s+|un\s+)?(recap|re cap|ri cap|ricap|riccap|recup)(\s+(della giornata|di oggi|giornaliero|del giorno))?[\s.!?]*$/i.test(t);
+const RECAP =
+  "fammi il recap: 1) i miei impegni di oggi in agenda (se la giornata è quasi finita, anche quelli di domani mattina); " +
+  "2) le email non lette davvero importanti, solo mittente e oggetto; " +
+  "3) i promemoria ancora in attesa e i lavori che ti avevo chiesto di fare o di seguire e che sono ancora aperti (cercali nella memoria delle conversazioni). " +
+  "Per questo recap puoi usare qualche frase in più del solito, ma resta sintetico e naturale da ascoltare. Se una parte è vuota, dillo in poche parole.";
+// Comandi per far scrivere ciò che è stato detto a voce.
+const WRITE_ALL = /\b(scriv\w*|mostr\w*|mett\w*|fammi vedere)\b.*\bconversazion\w*/i;
+const WRITE_LAST = /^\s*(jarvis[,\s]*)?(scriv\w*|mostr\w*|fammi vedere)\s+(mi\s+)?(la\s+|l'ultima\s+|quella\s+)?rispost\w*[\s.!?]*$/i;
+const WANTS_TEXT = /\b(in chat|per iscritto|scrivimel[oa]|scrivimi (la |le )?rispost\w*|rispondimi per iscritto)\b/i;
 async function ask(text, spoken) {
-  const daddy = isDaddy(text), fresh = Date.now() - store.get("lastTalk", 0) > NEW_TALK;
+  // Richieste di scrivere ciò che è stato detto: si fanno qui, senza disturbare Jarvis.
+  if (WRITE_ALL.test(text)) { showAll(); setState("idle", history.length ? "Ecco la conversazione" : "Non c'è ancora niente da scrivere"); return; }
+  if (WRITE_LAST.test(text)) { setState("idle", showLast() ? "Ecco la risposta" : "Non c'è ancora una risposta"); return; }
+  const daddy = isDaddy(text), recap = daddy || isRecap(text), fresh = Date.now() - store.get("lastTalk", 0) > NEW_TALK;
   store.set("lastTalk", Date.now());
-  add("me", text);
+  // A voce o per iscritto, mai entrambi. Di norma: a voce se Lei parla, per iscritto se scrive;
+  // le impostazioni possono fissarlo; chiedere "scrivimelo" o "in chat" parlando fa rispondere per iscritto.
+  let voice = cfg.reply === "voce" ? true : cfg.reply === "testo" ? false : spoken;
+  if (spoken && WANTS_TEXT.test(text)) voice = false;
+  if (!TTS) voice = false;
+  log("me", text, !voice);
   setState("thinking");
   const song = music.has() && (daddy || (cfg.intro && fresh));
   const tune = song ? music.play(15) : null;
@@ -869,7 +911,7 @@ async function ask(text, spoken) {
     const res = await fetch(API, {
       method: "POST",
       headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" },
-      body: JSON.stringify({ text: daddy ? "Wake up, daddy is home! (È il mio saluto quando rientro: rispondimi con un breve bentornato.)" : text }),
+      body: JSON.stringify({ text: daddy ? "Wake up, daddy is home! Sono appena rientrato: dammi un breve bentornato e poi " + RECAP : recap ? RECAP[0].toUpperCase() + RECAP.slice(1) : text }),
       signal: mine.signal,
     });
     if (res.status === 401) { setState("idle", "Codice non valido: scriva /app a Jarvis su Telegram"); showSetup(); return; }
@@ -877,9 +919,11 @@ async function ask(text, spoken) {
     const j = await res.json();
     if (ctl !== mine) return; // fermato da Lei mentre Jarvis pensava
     if (tune) { await tune; if (ctl !== mine) return; } // Jarvis parla quando la canzone è sfumata
-    const talk = TTS && (cfg.reply === "voce" || (cfg.reply === "auto" && spoken));
-    if (cfg.reply !== "voce" || !TTS) add("jarvis", j.testo || j.speech || "");
-    if (!talk) { setState("idle"); return; }
+    const reply = j.testo || j.speech || "";
+    log("jarvis", reply, !voice);
+    if (!voice) { setState("idle"); return; }
+    const links = onlyLinks(reply);
+    if (links) add("jarvis", links);
     setState("speaking");
     speak(j.speech || "", () => {
       if (state !== "speaking") return;
