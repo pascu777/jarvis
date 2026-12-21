@@ -73,9 +73,11 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
 </main>
 
 <style>
-.sheet{position:fixed;inset:0;background:#05080df2;display:grid;place-items:center;padding:24px;z-index:9}
-.card{width:min(100%,420px);background:#0b1820;border:1px solid var(--line);border-radius:22px;padding:24px}
+.sheet{position:fixed;inset:0;background:#05080df2;display:flex;flex-direction:column;padding:24px;z-index:9;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.card{width:min(100%,420px);margin:auto;flex-shrink:0;background:#0b1820;border:1px solid var(--line);border-radius:22px;padding:24px}
 .card h2{margin:0 0 8px;font-size:22px;font-weight:600}
+.card h3{margin:26px 0 0;font-size:16px;font-weight:600}
+.card .hint{margin:8px 0 0;font-size:12px}
 .card p{margin:0 0 16px;color:var(--dim)}
 .card label{display:block;margin:14px 0 6px;color:var(--dim);font-size:14px}
 .card input[type=text],.card select{width:100%;height:46px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#05080d;font-size:16px}
@@ -103,20 +105,33 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
     <label for="voice">Voce di Jarvis</label>
     <select id="voice"></select>
     <p id="voiceInfo" style="margin:4px 0 0;font-size:12px"></p>
-    <label for="palette">Colori del cervello (non è la voce)</label>
+    <label for="palette">Colori</label>
     <select id="palette"></select>
     <label for="pitch">Tono della voce (più a sinistra = più grave)</label>
     <input id="pitch" type="range" min="0.6" max="1.2" step="0.02">
     <label for="rate">Velocità della voce</label>
     <input id="rate" type="range" min="0.8" max="1.3" step="0.05">
     <label class="check"><input id="loop" type="checkbox"> Conversazione continua: dopo una domanda di Jarvis torno in ascolto</label>
+    <h3>Risposte</h3>
+    <label class="check"><input id="onlyVoice" type="checkbox"> Rispondi solo a voce</label>
+    <label class="check"><input id="onlyText" type="checkbox"> Rispondi solo per iscritto</label>
+    <p class="hint">Se nessuna delle due è selezionata, risponde a voce quando parla e per iscritto quando scrive.</p>
+    <h3>Musica d'ingresso</h3>
+    <p class="hint" id="songInfo"></p>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="pickSong" type="button">Carica la canzone</button>
+      <button class="btn" id="trySong" type="button">Prova</button>
+      <input id="songFile" type="file" accept="audio/*,.mp3,.m4a" hidden>
+    </div>
+    <label class="check"><input id="intro" type="checkbox"> All'inizio di ogni conversazione parte la canzone</label>
+    <p class="hint">Dicendo «Wake up, daddy is home» parte sempre, poi sfuma e parla Jarvis. La canzone resta salvata solo su questo dispositivo, non su GitHub.</p>
     <div class="row">
       <button class="btn main" id="try" type="button">Prova la voce</button>
       <button class="btn" id="close" type="button">Chiudi</button>
     </div>
     <div class="row"><button class="btn" id="reset" type="button">Cambia codice</button></div>
     <p style="margin:16px 0 0;font-size:13px">Voci migliori: su iPhone, Impostazioni › Accessibilità › Lettura e voce (nei sistemi meno recenti «Contenuti letti») › Voci › Italiano › Luca, versione Migliorata o Premium. Su Mac, Impostazioni di Sistema › Accessibilità › Lettura e voce › Voce di sistema › Gestisci voci. Poi chiuda e riapra Jarvis e la scelga qui sopra.</p>
-    <p style="margin:10px 0 0;font-size:12px;opacity:.6">Versione app: 14</p>
+    <p style="margin:10px 0 0;font-size:12px;opacity:.6">Versione app: 15</p>
   </div>
 </div>
 
@@ -128,7 +143,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("jarvis." + k, JSON.stringify(v)); } catch { /* memoria non disponibile */ } },
 };
-const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 0.95), pitch: store.get("pitch", 0.82), loop: store.get("loop", true), palette: store.get("palette", "aurora") };
+const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 0.95), pitch: store.get("pitch", 0.82), loop: store.get("loop", true), palette: store.get("palette", "aurora"), reply: store.get("reply", "auto"), intro: store.get("intro", false) };
 // Versione 2 della voce: più grave, calma e posata. Una volta sola si riparte dalla nuova scelta automatica.
 if (!store.get("voice2", false)) { cfg.voice = ""; cfg.rate = 0.95; cfg.pitch = 0.82; store.set("voice", ""); store.set("rate", 0.95); store.set("pitch", 0.82); store.set("voice2", true); }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -165,7 +180,11 @@ const net = (() => {
     listening: { osc: 0.35, amp: 0.3,  rate: 20, sparks: 25, speed: 1.4, bright: 1.00, zoom: 1.05, waves: 0.8 },
     thinking:  { osc: 0.7,  amp: 0.38, rate: 30, sparks: 50, speed: 2.2, bright: 0.95, zoom: 1.00, waves: 0 },
     speaking:  { osc: 0.35, amp: 0.3,  rate: 10, sparks: 20, speed: 1.6, bright: 0.95, zoom: 1.03, waves: 0 },
+    // Durante la canzone: adrenalina. Tutto più veloce, più luminoso, impulsi ovunque.
+    rock:      { osc: 1.5,  amp: 0.42, rate: 95, sparks: 320, speed: 3.6, bright: 1.25, zoom: 1.07, waves: 1.6 },
   };
+  for (const k in MODES) MODES[k].wspeed = k === "rock" ? 1.9 : 0.75;
+  let base = MODES.idle, rockOn = false, flash = 0, lvl = 0;
   let cur = { ...MODES.idle }, goal = MODES.idle, w = 0, h = 0, dpr = 1, raf = 0, t = 0, ph = 0;
   let spawnAcc = 0, sAcc = 0, wAcc = 0;
   const ripples = [];
@@ -336,7 +355,7 @@ const net = (() => {
   function fire(i, from) {
     P[i].fire = 1;
     for (const j of P[i].nb) {
-      if (j !== from && pulses.length < 170 && Math.random() < 0.4) pulses.push({ a: i, b: j, u: 0 });
+      if (j !== from && pulses.length < (rockOn ? 340 : 170) && Math.random() < (rockOn ? 0.5 : 0.4)) pulses.push({ a: i, b: j, u: 0 });
     }
   }
 
@@ -378,7 +397,7 @@ const net = (() => {
       let b = q.type === 2 ? (0.4 + 0.6 * q.ff) * (0.95 + 0.9 * rim * rim) * 1.15 : (0.3 + 0.7 * q.ff) * (0.5 + 1.2 * rim * rim) * (q.type === 1 ? 0.72 : 0.45);
       b *= 0.85 + 0.15 * Math.sin(t * 2.3 + q.tw); // leggero scintillio continuo
       for (const R of rw) { const dd = Math.abs(q.r0 - R); if (dd < 0.06) b += 0.7 * (1 - dd / 0.06); }
-      q.b = b + q.fire * 0.9;
+      q.b = b + q.fire * 0.9 + flash * 0.45 + lvl * 0.4;
     }
     for (const q of dust) {
       const x1 = q.x * cyw * 0.4 + q.z * syw * 0.4 + q.x * 0.6, y1 = q.y;
@@ -442,8 +461,9 @@ const net = (() => {
     bx.globalCompositeOperation = "copy";
     if (blurOK) bx.filter = "blur(2.5px)";
     bx.drawImage(cv, 0, 0, bc.width, bc.height);
-    ctx.globalAlpha = 1.0 * m.bright;
+    ctx.globalAlpha = Math.min(1, m.bright + flash * 0.4);
     ctx.drawImage(bc, 0, 0, w, h);
+    if (flash > 0.3) ctx.drawImage(bc, 0, 0, w, h); // sui colpi più forti il bagliore raddoppia
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   }
@@ -451,15 +471,16 @@ const net = (() => {
   function frame() {
     const dt = 1 / 60, slow = calm ? 0.25 : 1;
     t += dt * slow;
-    for (const key of Object.keys(goal)) cur[key] += (goal[key] - cur[key]) * 0.05;
+    for (const key of Object.keys(goal)) cur[key] += (goal[key] - cur[key]) * (rockOn ? 0.12 : 0.05);
     ph += cur.osc * dt * slow;
+    flash *= 0.86;
     spawnAcc += cur.rate * dt * slow;
     while (spawnAcc >= 1) { spawnAcc -= 1; fire(NET[Math.floor(Math.random() * NET.length)], -1); }
     sAcc += cur.sparks * dt * slow;
     while (sAcc >= 1) { sAcc -= 1; const q = P[Math.floor(Math.random() * M)]; q.fire = Math.max(q.fire, 0.5 + Math.random() * 0.5); }
     wAcc += cur.waves * dt * slow;
     while (wAcc >= 1) { wAcc -= 1; ripples.push({ R: 0 }); }
-    for (let k = ripples.length - 1; k >= 0; k--) { ripples[k].R += 0.75 * dt * slow; if (ripples[k].R > 1.1) ripples.splice(k, 1); }
+    for (let k = ripples.length - 1; k >= 0; k--) { ripples[k].R += cur.wspeed * dt * slow; if (ripples[k].R > 1.1) ripples.splice(k, 1); }
     for (const q of P) if (q.fire > 0) q.fire = q.fire < 0.03 ? 0 : q.fire * 0.93;
     for (let k = pulses.length - 1; k >= 0; k--) {
       const p = pulses[k];
@@ -485,7 +506,15 @@ const net = (() => {
   });
   raf = requestAnimationFrame(frame);
   return {
-    mode(s) { goal = MODES[s] || MODES.idle; if (s === "listening") ripples.push({ R: 0 }); },
+    mode(s) { base = MODES[s] || MODES.idle; if (!rockOn) goal = base; if (s === "listening") ripples.push({ R: 0 }); },
+    // Canzone: on/off della modalità adrenalina; level = volume dei bassi (0-1); beat = un colpo di batteria.
+    rock(on) { rockOn = on; goal = on ? MODES.rock : base; if (!on) lvl = 0; },
+    level(e) { lvl = e; },
+    beat(k) {
+      flash = Math.max(flash, 0.55 + 0.45 * k);
+      ripples.push({ R: 0 });
+      for (let n = 0; n < 10 + k * 18; n++) fire(NET[Math.floor(Math.random() * NET.length)], -1);
+    },
     // Ogni parola di Jarvis: un'onda di luce e qualche nodo che si accende.
     kick() { if (!ripples.length || ripples[ripples.length - 1].R > 0.25) ripples.push({ R: 0 }); for (let k = 0; k < 4; k++) fire(NET[Math.floor(Math.random() * NET.length)], -1); },
     count: () => [M, NET.length, edges.length],
@@ -553,8 +582,117 @@ function waitVoices(tries = 16) {
   if (TTS && !voices.length && tries > 0) setTimeout(() => waitVoices(tries - 1), 250);
 }
 
+// ---------- Musica d'ingresso ----------
+// La canzone la carica Lei dalle impostazioni e resta salvata solo su questo dispositivo (nel browser),
+// non sul sito: GitHub Pages è pubblico. Si suona l'inizio, si sfuma, e intanto il cervello va a tempo.
+const music = (() => {
+  let ac = null, buf = null, src = null, gain = null, an = null, raf = 0, done = null;
+  let name = store.get("introName", "");
+  const idb = () => new Promise((ok, ko) => {
+    const r = indexedDB.open("jarvis-files", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("f");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => ko(r.error);
+  });
+  async function save(blob) {
+    const d = await idb();
+    await new Promise((ok, ko) => { const t = d.transaction("f", "readwrite"); t.objectStore("f").put(blob, "intro"); t.oncomplete = ok; t.onerror = () => ko(t.error); });
+  }
+  async function read() {
+    const d = await idb();
+    return new Promise((ok, ko) => { const r = d.transaction("f").objectStore("f").get("intro"); r.onsuccess = () => ok(r.result || null); r.onerror = () => ko(r.error); });
+  }
+  function context() {
+    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) ac = new AC(); }
+    return ac;
+  }
+  async function decode(blob) {
+    const c = context();
+    if (!c) return null;
+    const data = await blob.arrayBuffer();
+    return new Promise((ok, ko) => c.decodeAudioData(data, ok, ko));
+  }
+  async function ready() {
+    if (buf || !name) return buf;
+    try { const b = await read(); if (b) buf = await decode(b); } catch { buf = null; }
+    return buf;
+  }
+  // Segue i bassi: a ogni colpo il cervello si accende tutto.
+  function follow() {
+    const data = new Uint8Array(an.frequencyBinCount);
+    let avg = 0, last = 0;
+    const step = () => {
+      if (!an) return;
+      an.getByteFrequencyData(data);
+      let e = 0;
+      for (let i = 1; i < 8; i++) e += data[i];
+      e /= 7 * 255;
+      net.level(e);
+      const now = performance.now();
+      if (e > avg * 1.22 + 0.04 && now - last > 200) { last = now; net.beat(Math.min(1, e * 1.3)); }
+      avg = avg * 0.9 + e * 0.1;
+      raf = requestAnimationFrame(step);
+    };
+    step();
+  }
+  function finish() {
+    cancelAnimationFrame(raf);
+    an = null; src = null; gain = null;
+    net.rock(false);
+    if (done) { const d = done; done = null; d(); }
+  }
+  return {
+    get name() { return name; },
+    has: () => !!name,
+    // Va chiamata dentro un tocco: su iPhone l'audio parte solo così la prima volta.
+    unlock() { const c = context(); if (c && c.state === "suspended") c.resume().catch(() => {}); ready(); },
+    async load(file) {
+      const b = await decode(file);
+      if (!b) throw new Error("audio");
+      await save(file);
+      buf = b; name = file.name.replace(/\.[a-z0-9]+$/i, "");
+      store.set("introName", name);
+    },
+    // Suona i primi secondi e sfuma; la promessa si risolve quando la musica è finita (o fermata).
+    async play(seconds = 15) {
+      const b = await ready(), c = context();
+      if (!b || !c) return;
+      if (c.state === "suspended") { try { await c.resume(); } catch { /* nessun audio */ } }
+      this.stop();
+      src = c.createBufferSource();
+      src.buffer = b;
+      gain = c.createGain();
+      an = c.createAnalyser();
+      an.fftSize = 512;
+      src.connect(gain); gain.connect(an); an.connect(c.destination);
+      const t0 = c.currentTime + 0.05, end = Math.min(seconds, b.duration), fade = 3;
+      gain.gain.setValueAtTime(1, t0);
+      gain.gain.setValueAtTime(1, t0 + end - fade);
+      gain.gain.linearRampToValueAtTime(0.0001, t0 + end);
+      const me = src;
+      me.onended = () => { if (src === me) finish(); };
+      me.start(t0);
+      me.stop(t0 + end + 0.05);
+      net.rock(true);
+      follow();
+      return new Promise((ok) => { done = ok; });
+    },
+    stop() {
+      if (!src) return;
+      try {
+        const c = context(), t = c.currentTime;
+        gain.gain.cancelScheduledValues(t);
+        gain.gain.setValueAtTime(gain.gain.value, t);
+        gain.gain.linearRampToValueAtTime(0.0001, t + 0.25);
+        src.stop(t + 0.3);
+      } catch { finish(); }
+    },
+  };
+})();
+
 // Su iPhone la voce si sblocca solo dentro un tocco: la prima volta si pronuncia una frase vuota.
 function unlock() {
+  music.unlock();
   if (unlocked || !TTS) return;
   unlocked = true;
   const u = new SpeechSynthesisUtterance(" ");
@@ -593,6 +731,7 @@ function stopAll(msg) {
   if (rec) { try { rec.abort(); } catch { /* già fermo */ } rec = null; }
   if (ctl) { ctl.abort(); ctl = null; }
   if (TTS) speechSynthesis.cancel();
+  music.stop();
 }
 
 // ---------- Ascolto ----------
@@ -643,10 +782,23 @@ function listen(again) {
 }
 
 // ---------- Domanda a Jarvis ----------
-// spoken = true se la domanda è arrivata a voce: allora Jarvis risponde parlando; se è scritta, risponde solo per iscritto.
+// spoken = true se la domanda è arrivata a voce. Di norma Jarvis risponde a voce se gli si parla e per iscritto se gli si
+// scrive; nelle impostazioni si può scegliere "solo a voce" o "solo per iscritto".
+// "Wake up, daddy is home" (anche detto in fretta) fa partire la canzone; con l'opzione attiva parte anche a ogni nuova conversazione.
+const isDaddy = (t) => {
+  const s = t.toLowerCase();
+  const daddy = /\b(daddy|daddi|dady|deddy|deddi|dedi|dadi)\b/.test(s), home = /\b(home|hom|houm|om)\b/.test(s), wake = /\b(wake|weak|weik|uake|ueik)\s*-?\s*(up|ap)\b/.test(s);
+  return (daddy && home) || (wake && daddy);
+};
+const NEW_TALK = 15 * 60 * 1000; // dopo un quarto d'ora di silenzio è una nuova conversazione
 async function ask(text, spoken) {
+  const daddy = isDaddy(text), fresh = Date.now() - store.get("lastTalk", 0) > NEW_TALK;
+  store.set("lastTalk", Date.now());
   add("me", text);
   setState("thinking");
+  const song = music.has() && (daddy || (cfg.intro && fresh));
+  const tune = song ? music.play(15) : null;
+  if (song) $("status").textContent = "♪ " + music.name + " (tocchi per fermare)";
   const mine = new AbortController();
   ctl = mine;
   let late = false;
@@ -655,15 +807,17 @@ async function ask(text, spoken) {
     const res = await fetch(API, {
       method: "POST",
       headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text: daddy ? "Wake up, daddy is home! (È il mio saluto quando rientro: rispondimi con un breve bentornato.)" : text }),
       signal: mine.signal,
     });
     if (res.status === 401) { setState("idle", "Codice non valido: scriva /app a Jarvis su Telegram"); showSetup(); return; }
     if (!res.ok) throw new Error("http " + res.status);
     const j = await res.json();
     if (ctl !== mine) return; // fermato da Lei mentre Jarvis pensava
-    add("jarvis", j.testo || j.speech || "");
-    if (!spoken) { setState("idle"); return; }
+    if (tune) { await tune; if (ctl !== mine) return; } // Jarvis parla quando la canzone è sfumata
+    const talk = TTS && (cfg.reply === "voce" || (cfg.reply === "auto" && spoken));
+    if (cfg.reply !== "voce" || !TTS) add("jarvis", j.testo || j.speech || "");
+    if (!talk) { setState("idle"); return; }
     setState("speaking");
     speak(j.speech || "", () => {
       if (state !== "speaking") return;
@@ -671,6 +825,7 @@ async function ask(text, spoken) {
     });
   } catch (e) {
     if (ctl !== mine && !late) return; // fermato da Lei: nessun messaggio di errore
+    music.stop();
     setState("idle", late ? "Jarvis ci sta mettendo troppo. Riprovi" : "Non riesco a raggiungere Jarvis. Controlli la connessione");
   } finally {
     clearTimeout(timer);
@@ -724,7 +879,12 @@ $("gear").addEventListener("click", () => {
   $("rate").value = String(cfg.rate);
   $("pitch").value = String(cfg.pitch);
   $("loop").checked = cfg.loop;
+  $("onlyVoice").checked = cfg.reply === "voce";
+  $("onlyText").checked = cfg.reply === "testo";
+  $("intro").checked = cfg.intro;
+  songInfo();
   $("settings").hidden = false;
+  $("settings").scrollTop = 0;
 });
 $("palette").innerHTML = Object.entries(PALETTES).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join("");
 $("palette").value = PALETTES[cfg.palette] ? cfg.palette : "aurora";
@@ -733,6 +893,35 @@ $("voice").addEventListener("change", (e) => { cfg.voice = e.target.value; store
 $("rate").addEventListener("input", (e) => { cfg.rate = Number(e.target.value); store.set("rate", cfg.rate); });
 $("pitch").addEventListener("input", (e) => { cfg.pitch = Number(e.target.value); store.set("pitch", cfg.pitch); });
 $("loop").addEventListener("change", (e) => { cfg.loop = e.target.checked; store.set("loop", cfg.loop); });
+// Solo a voce / solo per iscritto: si esclude a vicenda; nessuna delle due = automatico.
+for (const [id, other, mode] of [["onlyVoice", "onlyText", "voce"], ["onlyText", "onlyVoice", "testo"]]) {
+  $(id).addEventListener("change", (e) => {
+    if (e.target.checked) $(other).checked = false;
+    cfg.reply = e.target.checked ? mode : "auto";
+    store.set("reply", cfg.reply);
+  });
+}
+$("intro").addEventListener("change", (e) => { cfg.intro = e.target.checked; store.set("intro", cfg.intro); });
+function songInfo(msg) {
+  $("songInfo").textContent = msg || (music.has() ? "Canzone caricata: " + music.name : "Nessuna canzone caricata: prema «Carica la canzone» e scelga il file.");
+  $("trySong").disabled = !music.has();
+}
+$("pickSong").addEventListener("click", () => { unlock(); $("songFile").click(); });
+$("songFile").addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  songInfo("Carico…");
+  try { await music.load(f); songInfo(); }
+  catch { songInfo("Non riesco a leggere questo file: provi con un mp3 o un m4a."); }
+});
+$("trySong").addEventListener("click", () => {
+  unlock();
+  $("settings").hidden = true;
+  if (state !== "idle") stopAll();
+  setState("thinking", "♪ " + music.name + " (tocchi per fermare)");
+  music.play(15).then(() => { if (state === "thinking") setState("idle"); });
+});
 $("try").addEventListener("click", () => {
   unlock();
   setState("speaking");
