@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="theme-color" content="#05080d">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Jarvis</title>
+<style>
+:root{color-scheme:dark;--bg:#05080d;--ink:#dff4ff;--dim:#7fa3b5;--cyan:#3fd0ff;--core:#e1f8ff;--line:#13303d}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-state="idle">
+<style>
+#app{height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px 0}
+header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
+.icon{width:44px;height:44px;border:0;border-radius:50%;background:transparent;display:grid;place-items:center;color:var(--dim)}
+.icon:focus-visible,.tap:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+</style>
+<main id="app">
+  <header>
+    <h1>Jarvis</h1>
+    <button class="icon" id="gear" aria-label="Impostazioni">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+<style>
+.stage{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;padding:6px 16px 4px}
+.viz{position:relative;width:min(88vw,360px);aspect-ratio:1}
+#net{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tap{position:absolute;inset:4%;border:0;border-radius:50%;background:transparent;cursor:pointer}
+#status{margin:4px 0 0;min-height:24px;color:var(--dim);text-align:center;font-size:15px}
+#live{margin:4px 0 0;min-height:24px;text-align:center;font-size:17px;color:var(--ink)}
+</style>
+  <section class="stage">
+    <div class="viz">
+      <canvas id="net" aria-hidden="true"></canvas>
+      <button class="tap" id="orb" aria-label="Parla con Jarvis"></button>
+    </div>
+    <p id="status" aria-live="polite">Tocchi per parlare</p>
+    <p id="live"></p>
+  </section>
+
+<style>
+#log{flex:1 1 auto;overflow-y:auto;padding:8px 16px 12px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(to bottom,transparent,#000 24px)}
+.msg{max-width:88%;padding:10px 14px;border-radius:18px;font-size:16px;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:#12202a;color:var(--ink);border-bottom-right-radius:6px}
+.jarvis{align-self:flex-start;background:#0b1820;border:1px solid var(--line);border-bottom-left-radius:6px}
+.link{display:inline-block;margin:6px 6px 0 0;padding:6px 14px;border-radius:999px;background:var(--cyan);color:#031018;font-weight:600;text-decoration:none;font-size:15px}
+form.bar{display:flex;gap:8px;padding:8px 16px 12px}
+form.bar input{flex:1;height:46px;padding:0 16px;border-radius:23px;border:1px solid var(--line);background:#0b1820;font-size:16px}
+form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;background:var(--cyan);color:#031018;font-weight:600}
+</style>
+  <section id="log" aria-live="polite"></section>
+  <form class="bar" id="form" autocomplete="off">
+    <input id="text" type="text" placeholder="Scriva o detti qui…" enterkeyhint="send" aria-label="Messaggio per Jarvis">
+    <button type="submit">Invia</button>
+  </form>
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;background:#05080df2;display:grid;place-items:center;padding:24px;z-index:9}
+.card{width:min(100%,420px);background:#0b1820;border:1px solid var(--line);border-radius:22px;padding:24px}
+.card h2{margin:0 0 8px;font-size:22px;font-weight:600}
+.card p{margin:0 0 16px;color:var(--dim)}
+.card label{display:block;margin:14px 0 6px;color:var(--dim);font-size:14px}
+.card input[type=text],.card select{width:100%;height:46px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#05080d;font-size:16px}
+.card input[type=range]{width:100%;accent-color:var(--cyan)}
+.row{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.btn{height:46px;padding:0 18px;border-radius:23px;border:1px solid var(--line);background:transparent;font-weight:600}
+.btn.main{background:var(--cyan);border-color:var(--cyan);color:#031018}
+.check{display:flex;align-items:center;gap:10px;margin-top:16px}
+.check input{width:22px;height:22px;accent-color:var(--cyan)}
+#setupErr{color:#ff8a8a;min-height:22px;margin:8px 0 0;font-size:14px}
+</style>
+<div class="sheet" id="setup" hidden>
+  <form class="card" id="setupForm" autocomplete="off">
+    <h2>Colleghi Jarvis</h2>
+    <p>Scriva <b>/app</b> a Jarvis su Telegram, copi il codice che le manda e lo incolli qui. Serve una volta sola.</p>
+    <label for="code">Codice</label>
+    <input id="code" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="jv_…">
+    <p id="setupErr"></p>
+    <div class="row"><button class="btn main" type="submit">Salva</button></div>
+  </form>
+</div>
+<div class="sheet" id="settings" hidden>
+  <div class="card">
+    <h2>Impostazioni</h2>
+    <label for="voice">Voce di Jarvis</label>
+    <select id="voice"></select>
+    <label for="palette">Colori</label>
+    <select id="palette"></select>
+    <label for="rate">Velocità della voce</label>
+    <input id="rate" type="range" min="0.8" max="1.3" step="0.05">
+    <label class="check"><input id="loop" type="checkbox"> Conversazione continua: dopo una domanda di Jarvis torno in ascolto</label>
+    <div class="row">
+      <button class="btn main" id="try" type="button">Prova la voce</button>
+      <button class="btn" id="close" type="button">Chiudi</button>
+    </div>
+    <div class="row"><button class="btn" id="reset" type="button">Cambia codice</button></div>
+    <p style="margin:16px 0 0;font-size:13px">Più voci: Impostazioni dell'iPhone › Accessibilità › Contenuti letti › Voci › Italiano.</p>
+  </div>
+</div>
+
+<script>
+{
+const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("jarvis." + k, JSON.stringify(v)); } catch { /* memoria non disponibile */ } },
+};
+const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 1), loop: store.get("loop", true), palette: store.get("palette", "aurora") };
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const TTS = "speechSynthesis" in window;
+const LABELS = { idle: "Tocchi per parlare", listening: "La ascolto…", thinking: "Ci penso…", speaking: "Tocchi per interrompere" };
+let state = "idle", rec = null, heard = "", unlocked = false, voices = [];
+
+function setState(s, msg) {
+  state = s;
+  document.body.dataset.state = s;
+  $("status").textContent = msg ?? LABELS[s];
+  net.mode(s);
+}
+
+// ---------- Rete di neuroni (disegno originale) ----------
+const PALETTES = {
+  aurora:   { name: "Aurora", a: [63, 208, 255], b: [168, 110, 255] },
+  ghiaccio: { name: "Ghiaccio", a: [120, 220, 255], b: [235, 250, 255] },
+  smeraldo: { name: "Smeraldo", a: [40, 230, 170], b: [60, 170, 255] },
+  tramonto: { name: "Tramonto", a: [255, 120, 170], b: [255, 190, 90] },
+};
+const net = (() => {
+  // Rete di neuroni: cellule con dendriti, collegate da filamenti curvi. Gli impulsi viaggiano lungo i collegamenti,
+  // accendono il neurone che raggiungono e a volte proseguono. Lo stato di Jarvis cambia quanti impulsi partono e quanto corrono.
+  const cv = $("net"), ctx = cv.getContext("2d");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const MODES = {
+    idle:      { rate: 1.8, speed: 0.6, spread: 0.5, bright: 0.8, drift: 1 },
+    listening: { rate: 5,   speed: 0.9,  spread: 0.6,  bright: 1.0,  drift: 1.3 },
+    thinking:  { rate: 11,  speed: 1.5,  spread: 0.8,  bright: 0.9,  drift: 1.8 },
+    speaking:  { rate: 3,   speed: 1.1,  spread: 0.6,  bright: 0.95, drift: 1.3 },
+  };
+  const N = 46;
+  let cur = { ...MODES.idle }, goal = MODES.idle, w = 0, h = 0, dpr = 1, raf = 0, t = 0, spawnAcc = 0;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  // Neuroni sparsi in un'area ovale, con profondità (z) che cambia dimensione e luminosità.
+  const cells = [];
+  while (cells.length < N) {
+    const x = rnd(-1, 1), y = rnd(-0.82, 0.82);
+    if (x * x + (y / 0.82) ** 2 > 1) continue;
+    if (cells.some((c) => (c.bx - x) ** 2 + (c.by - y) ** 2 < 0.045)) continue;
+    const dend = Array.from({ length: 2 + Math.floor(Math.random() * 3) }, () => {
+      const a = rnd(0, 6.28), l = rnd(0.05, 0.11);
+      return { a, l, b: a + rnd(-0.7, 0.7), l2: l * rnd(0.4, 0.7) };
+    });
+    cells.push({ bx: x, by: y, z: Math.random(), ph: rnd(0, 6.28), fire: 0, dend, links: [] });
+  }
+  // Ogni neurone collegato ai 2-3 più vicini; il filamento curva leggermente.
+  const edges = [];
+  const has = new Set();
+  cells.forEach((c, i) => {
+    const near = cells.map((d, j) => [j, (d.bx - c.bx) ** 2 + (d.by - c.by) ** 2]).filter(([j]) => j !== i).sort((p, q) => p[1] - q[1]);
+    const k = 2 + (Math.random() < 0.5 ? 1 : 0);
+    for (let n = 0; n < k; n++) {
+      const j = near[n][0], key = i < j ? i + "-" + j : j + "-" + i;
+      if (has.has(key)) continue;
+      has.add(key);
+      const e = { a: i, b: j, bend: rnd(-0.25, 0.25) };
+      edges.push(e);
+      c.links.push(e); cells[j].links.push(e);
+    }
+  });
+  const pulses = [];
+
+  const pos = (c) => [c.bx + 0.025 * Math.sin(t * 0.6 * cur.drift + c.ph), c.by + 0.025 * Math.cos(t * 0.5 * cur.drift + c.ph * 1.3)];
+  function curve(e) {
+    const [ax, ay] = pos(cells[e.a]), [bx, by] = pos(cells[e.b]);
+    const mx = (ax + bx) / 2 - (by - ay) * e.bend, my = (ay + by) / 2 + (bx - ax) * e.bend;
+    return [ax, ay, mx, my, bx, by];
+  }
+  const at = (q, u) => {
+    const v = 1 - u;
+    return [v * v * q[0] + 2 * v * u * q[2] + u * u * q[4], v * v * q[1] + 2 * v * u * q[3] + u * u * q[5]];
+  };
+  function fire(i, from) {
+    cells[i].fire = 1;
+    for (const e of cells[i].links) {
+      const j = e.a === i ? e.b : e.a;
+      if (j === from) continue;
+      if (Math.random() < cur.spread * 0.6 && pulses.length < 90) pulses.push({ e, from: i, u: 0, life: 1 });
+    }
+  }
+  function spawn(central) {
+    // Gli impulsi partono di preferenza dal centro quando Jarvis ascolta o parla.
+    let i = Math.floor(Math.random() * N);
+    if (central) {
+      const sorted = cells.map((c, k) => [k, c.bx * c.bx + c.by * c.by]).sort((p, q) => p[1] - q[1]);
+      i = sorted[Math.floor(Math.random() * 6)][0];
+    }
+    fire(i, -1);
+  }
+
+  function draw() {
+    const m = cur, pal = PALETTES[cfg.palette] || PALETTES.aurora;
+    const S = Math.min(w, h) * 0.46, cx = w / 2, cy = h / 2;
+    const X = (x) => cx + x * S, Y = (y) => cy + y * S;
+    const col = (k, a) => {
+      const c = [0, 1, 2].map((n) => Math.round(pal.a[n] + (pal.b[n] - pal.a[n]) * k));
+      return `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a))})`;
+    };
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(0, 0, w, h);
+    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, S * 1.1);
+    halo.addColorStop(0, col(0.5, 0.09 * m.bright));
+    halo.addColorStop(1, col(0.5, 0));
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "lighter";
+
+    // Filamenti.
+    for (const e of edges) {
+      const q = curve(e), z = (cells[e.a].z + cells[e.b].z) / 2;
+      const lit = Math.max(cells[e.a].fire, cells[e.b].fire);
+      ctx.strokeStyle = col(z, (0.10 + 0.14 * (1 - z) + lit * 0.25) * m.bright);
+      ctx.lineWidth = dpr * (0.8 + (1 - z) * 0.8);
+      ctx.beginPath(); ctx.moveTo(X(q[0]), Y(q[1])); ctx.quadraticCurveTo(X(q[2]), Y(q[3]), X(q[4]), Y(q[5])); ctx.stroke();
+    }
+    // Neuroni con dendriti.
+    for (const c of cells) {
+      const [x, y] = pos(c), near = 1 - c.z, f = c.fire;
+      ctx.strokeStyle = col(c.z, (0.18 + 0.3 * f) * m.bright * (0.5 + near * 0.5));
+      ctx.lineWidth = dpr * 0.9;
+      ctx.beginPath();
+      for (const d of c.dend) {
+        const x1 = x + Math.cos(d.a) * d.l, y1 = y + Math.sin(d.a) * d.l;
+        ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x1), Y(y1));
+        ctx.lineTo(X(x1 + Math.cos(d.b) * d.l2), Y(y1 + Math.sin(d.b) * d.l2));
+      }
+      ctx.stroke();
+      const r = dpr * (1.8 + near * 2.6) * (1 + f * 0.6);
+      if (f > 0.05) {
+        const g = ctx.createRadialGradient(X(x), Y(y), 0, X(x), Y(y), r * 7);
+        g.addColorStop(0, col(c.z, 0.55 * f * m.bright));
+        g.addColorStop(1, col(c.z, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(X(x), Y(y), r * 7, 0, 6.2832); ctx.fill();
+      }
+      ctx.fillStyle = f > 0.3 ? `rgba(240,252,255,${0.6 + 0.4 * f})` : col(c.z, (0.45 + 0.4 * near) * m.bright);
+      ctx.beginPath(); ctx.arc(X(x), Y(y), r, 0, 6.2832); ctx.fill();
+    }
+    // Impulsi con una breve scia.
+    for (const p of pulses) {
+      const q = curve(p.e), fwd = p.from === p.e.a;
+      const u1 = fwd ? p.u : 1 - p.u, u0 = fwd ? Math.max(0, p.u - 0.18) : Math.min(1, 1 - p.u + 0.18);
+      const [x1, y1] = at(q, u1), [x0, y0] = at(q, u0);
+      const grad = ctx.createLinearGradient(X(x0), Y(y0), X(x1), Y(y1));
+      grad.addColorStop(0, col(0.3, 0));
+      grad.addColorStop(1, `rgba(235,250,255,${0.9 * m.bright})`);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.2 * dpr;
+      ctx.beginPath(); ctx.moveTo(X(x0), Y(y0)); ctx.lineTo(X(x1), Y(y1)); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function frame() {
+    const dt = 1 / 60, slow = calm ? 0.25 : 1;
+    t += dt * slow;
+    for (const key of Object.keys(goal)) cur[key] += (goal[key] - cur[key]) * 0.05;
+    spawnAcc += cur.rate * dt * slow;
+    while (spawnAcc >= 1) { spawnAcc -= 1; spawn(state === "listening" || state === "speaking"); }
+    for (const c of cells) c.fire *= 0.93;
+    for (let k = pulses.length - 1; k >= 0; k--) {
+      const p = pulses[k];
+      p.u += cur.speed * dt * slow * 1.6;
+      if (p.u >= 1) {
+        pulses.splice(k, 1);
+        fire(p.from === p.e.a ? p.e.b : p.e.a, p.from);
+      }
+    }
+    draw();
+    raf = requestAnimationFrame(frame);
+  }
+  function size() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = cv.width = Math.round(cv.clientWidth * dpr);
+    h = cv.height = Math.round(cv.clientHeight * dpr);
+  }
+  new ResizeObserver(size).observe(cv);
+  size();
+  document.addEventListener("visibilitychange", () => {
+    cancelAnimationFrame(raf);
+    if (!document.hidden) raf = requestAnimationFrame(frame);
+  });
+  raf = requestAnimationFrame(frame);
+  return {
+    mode(s) { goal = MODES[s] || MODES.idle; },
+    // Ogni parola di Jarvis fa partire una piccola raffica di impulsi dal centro.
+    kick() { spawn(true); if (Math.random() < 0.5) spawn(true); },
+  };
+})();
+
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Testo di Jarvis: i link [nome](https://...) e gli indirizzi nudi diventano pulsanti; tutto il resto è testo.
+function render(text) {
+  const re = /\[([^\]\n]{1,200})\]\((https:\/\/[^\s()]+)\)|(https:\/\/[^\s<]*[^\s<.,;:!?)])/g;
+  let out = "", last = 0;
+  for (const m of text.matchAll(re)) {
+    out += esc(text.slice(last, m.index));
+    const url = m[2] || m[3];
+    const label = m[1] || url.replace(/^https:\/\/(www\.)?/, "").split(/[/?#]/)[0];
+    out += `<a class="link" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+    last = m.index + m[0].length;
+  }
+  return (out + esc(text.slice(last))).replace(/\n/g, "<br>");
+}
+
+function add(who, text) {
+  const div = document.createElement("div");
+  div.className = "msg " + who;
+  if (who === "jarvis") div.innerHTML = render(text); else div.textContent = text;
+  const log = $("log");
+  log.appendChild(div);
+  while (log.children.length > 40) log.firstElementChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+
+// ---------- Voce di Jarvis ----------
+function loadVoices() {
+  if (!TTS) return;
+  voices = speechSynthesis.getVoices().filter((v) => (v.lang || "").toLowerCase().startsWith("it"));
+  if (!cfg.voice || !voices.some((v) => v.name === cfg.voice)) {
+    const pick = voices.find((v) => /luca/i.test(v.name)) || voices.find((v) => /premium|enhanced|migliorat/i.test(v.name)) || voices[0];
+    cfg.voice = pick ? pick.name : "";
+  }
+  $("voice").innerHTML = voices.length
+    ? voices.map((v) => `<option value="${esc(v.name)}">${esc(v.name)}</option>`).join("")
+    : '<option value="">Voce italiana predefinita</option>';
+  $("voice").value = cfg.voice;
+}
+
+// Su iPhone la voce si sblocca solo dentro un tocco: la prima volta si pronuncia una frase vuota.
+function unlock() {
+  if (unlocked || !TTS) return;
+  unlocked = true;
+  const u = new SpeechSynthesisUtterance(" ");
+  u.volume = 0;
+  speechSynthesis.speak(u);
+}
+
+function speak(text, done) {
+  if (!TTS || !text.trim()) { done(); return; }
+  speechSynthesis.cancel();
+  const parts = text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+  const voice = voices.find((v) => v.name === cfg.voice);
+  let i = 0, over = false;
+  const finish = () => { if (!over) { over = true; done(); } };
+  const next = () => {
+    if (state !== "speaking" || i >= parts.length) { finish(); return; }
+    const u = new SpeechSynthesisUtterance(parts[i++]);
+    u.lang = voice ? voice.lang : "it-IT";
+    if (voice) u.voice = voice;
+    u.rate = cfg.rate;
+    u.pitch = 0.95;
+    u.onend = next;
+    u.onerror = finish;
+    u.onboundary = () => net.kick(0.35);
+    speechSynthesis.speak(u);
+  };
+  next();
+}
+
+// ---------- Ascolto ----------
+function listen(again) {
+  if (!SR) {
+    setState("idle", "Qui il riconoscimento vocale non c'è: tocchi il campo in basso e usi il microfono della tastiera");
+    $("text").focus();
+    return;
+  }
+  heard = "";
+  rec = new SR();
+  rec.lang = "it-IT";
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.onresult = (e) => {
+    let fin = "", tmp = "";
+    for (let k = 0; k < e.results.length; k++) {
+      const r = e.results[k];
+      if (r.isFinal) fin += r[0].transcript; else tmp += r[0].transcript;
+    }
+    heard = (fin || tmp).trim();
+    $("live").textContent = heard;
+  };
+  rec.onerror = (e) => {
+    heard = "";
+    const msg = e.error === "not-allowed" || e.error === "service-not-allowed"
+      ? "Microfono non consentito: lo autorizzi e attivi Dettatura (Impostazioni › Generali › Tastiera)"
+      : e.error === "no-speech" ? "Non ho sentito nulla. Tocchi per riprovare" : "Non ho capito bene. Tocchi per riprovare";
+    setState("idle", msg);
+  };
+  rec.onend = () => {
+    const t = heard;
+    rec = null;
+    $("live").textContent = "";
+    if (state !== "listening") return;
+    if (t) ask(t); else setState("idle");
+  };
+  try {
+    rec.start();
+    setState("listening");
+  } catch {
+    rec = null;
+    setState("idle", again ? "Tocchi per rispondere" : LABELS.idle);
+  }
+}
+
+// ---------- Domanda a Jarvis ----------
+async function ask(text) {
+  add("me", text);
+  setState("thinking");
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 90000);
+  try {
+    const res = await fetch(API, {
+      method: "POST",
+      headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal: ctl.signal,
+    });
+    if (res.status === 401) { setState("idle", "Codice non valido: scriva /app a Jarvis su Telegram"); showSetup(); return; }
+    if (!res.ok) throw new Error("http " + res.status);
+    const j = await res.json();
+    add("jarvis", j.testo || j.speech || "");
+    setState("speaking");
+    speak(j.speech || "", () => {
+      if (state !== "speaking") return;
+      if (cfg.loop && j.expect_reply) listen(true); else setState("idle");
+    });
+  } catch (e) {
+    setState("idle", e && e.name === "AbortError" ? "Jarvis ci sta mettendo troppo. Riprovi" : "Non riesco a raggiungere Jarvis. Controlli la connessione");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------- Collegamento e impostazioni ----------
+function showSetup() {
+  $("setupErr").textContent = "";
+  $("code").value = "";
+  $("setup").hidden = false;
+}
+
+$("setupForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("code").value.trim();
+  if (!/^jv_[A-Za-z0-9_-]{20,100}$/.test(v)) {
+    $("setupErr").textContent = "Il codice inizia con jv_: lo copi intero dal messaggio di Jarvis.";
+    return;
+  }
+  cfg.token = v;
+  store.set("token", v);
+  $("setup").hidden = true;
+  setState("idle");
+});
+
+$("orb").addEventListener("click", () => {
+  unlock();
+  if (!cfg.token) { showSetup(); return; }
+  if (state === "speaking") { setState("idle"); if (TTS) speechSynthesis.cancel(); return; }
+  if (state === "listening") { if (rec) rec.stop(); return; }
+  if (state === "thinking") return;
+  listen(false);
+});
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  unlock();
+  const t = $("text").value.trim();
+  if (!t || state === "thinking") return;
+  if (!cfg.token) { showSetup(); return; }
+  $("text").value = "";
+  $("text").blur();
+  if (state === "speaking" && TTS) { setState("idle"); speechSynthesis.cancel(); }
+  if (state === "listening" && rec) { setState("idle"); rec.abort(); }
+  ask(t);
+});
+
+$("gear").addEventListener("click", () => {
+  loadVoices();
+  $("rate").value = String(cfg.rate);
+  $("loop").checked = cfg.loop;
+  $("settings").hidden = false;
+});
+$("palette").innerHTML = Object.entries(PALETTES).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join("");
+$("palette").value = PALETTES[cfg.palette] ? cfg.palette : "aurora";
+$("palette").addEventListener("change", (e) => { cfg.palette = e.target.value; store.set("palette", cfg.palette); });
+$("voice").addEventListener("change", (e) => { cfg.voice = e.target.value; store.set("voice", cfg.voice); });
+$("rate").addEventListener("input", (e) => { cfg.rate = Number(e.target.value); store.set("rate", cfg.rate); });
+$("loop").addEventListener("change", (e) => { cfg.loop = e.target.checked; store.set("loop", cfg.loop); });
+$("try").addEventListener("click", () => {
+  unlock();
+  setState("speaking");
+  speak("Buonasera, sono Jarvis. Come posso esserle utile?", () => setState("idle"));
+});
+$("close").addEventListener("click", () => { $("settings").hidden = true; });
+$("reset").addEventListener("click", () => { cfg.token = ""; store.set("token", ""); $("settings").hidden = true; showSetup(); });
+
+if (TTS) { loadVoices(); speechSynthesis.addEventListener("voiceschanged", loadVoices); }
+setState("idle", SR ? LABELS.idle : "Tocchi il campo in basso e usi il microfono della tastiera");
+if (!cfg.token) showSetup();
+}
+</script>
+</body>
+</html>
