@@ -73,7 +73,7 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
 .frame{position:relative;height:236px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
 .frame iframe{display:block;width:100%;height:100%;border:0;pointer-events:none}.frame .note{padding:0 14px;height:100%}
 .zoom{position:absolute;inset:0;width:100%;padding:0;border:0;border-radius:18px;background:transparent}
-.under{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:-6px}.under .foot{flex:1}
+.under{margin-top:-4px}.under .tools{margin:0 0 -8px;gap:0 14px}
 .r.sel{position:relative}.pick{min-height:44px;padding:0;border:0;background:transparent;text-align:left}.pick::after{content:"";position:absolute;inset:0}.pick[aria-pressed=true]{color:var(--cyan)}
 #big{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;background:var(--bg);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #big .top{padding:6px 8px 6px 16px}#big h2{margin:0;font-size:18px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#big .icon{flex:none;font-size:28px;line-height:1}
@@ -241,7 +241,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -1551,31 +1551,66 @@ const MARKETS = {
   AMS: ["EURONEXT", "Amsterdam", "5"], EPA: ["EURONEXT", "Parigi", "5"], EBR: ["EURONEXT", "Bruxelles", "5"], ELI: ["EURONEXT", "Lisbona", "5"],
   BME: ["BME", "Madrid", "5"], VIE: ["VIE", "Vienna", "D"], NASDAQ: ["NASDAQ", "NASDAQ", "5"], NYSE: ["NYSE", "NYSE", "5"], NYSEARCA: ["AMEX", "NYSE Arca", "5"], NYSEAMERICAN: ["AMEX", "NYSE American", "5"],
 };
-const german = store.get("gettex", {}); // ENEL:BIT → ENL, la sigla su Gettex; "" se lì non c'è
-async function gettexCode(symbol) {
-  const [ticker, market] = symbol.split(":");
-  if (market === "ETR" || market === "FRA") return ticker;
-  if (symbol in german) return german[symbol];
-  const r = await fetch(API.replace(/telegram-webhook\/voce$/, "simbolo-borsa"), { method: "POST", headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" }, body: JSON.stringify({ simbolo: symbol }) });
-  if (r.status !== 400 && !r.ok) throw new Error("registro " + r.status);
-  german[symbol] = r.ok ? (await r.json()).gettex || "" : "";
-  store.set("gettex", german);
-  return german[symbol];
+const german = store.get("gettex2", {}); // ENEL:BIT → ENL, la sigla su Gettex; "" se lì non c'è
+async function gettexCodes(symbols) {
+  const ask = symbols.filter((x) => x.includes(":") && !(x in german));
+  for (let i = 0; i < ask.length; i += 10) {
+    const some = ask.slice(i, i + 10);
+    const r = await fetch(API.replace(/telegram-webhook\/voce$/, "simbolo-borsa"), { method: "POST", headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" }, body: JSON.stringify({ simboli: some }) });
+    if (!r.ok) throw new Error("registro " + r.status);
+    const { gettex } = await r.json();
+    for (const x of some) german[x] = gettex[x] || "";
+  }
+  if (ask.length) store.set("gettex2", german);
 }
+// Indici di Google Finanza: nei grafici gratuiti si vedono solo con il contratto che li replica, dal vivo.
+const INDEXES = { ".INX:INDEXSP": "FOREXCOM:SPXUSD", ".DJI:INDEXDJX": "FOREXCOM:DJI" };
 // Le fonti possibili per un titolo, la migliore per prima.
 async function chartSources(symbol) {
   const coin = symbol.match(/^([A-Z0-9]+)-EUR$/);
   if (coin) return ["Bitvavo", "Kraken"].map((name) => ({ code: `${name.toUpperCase()}:${coin[1]}EUR`, name, step: "5", when: `Dal vivo da ${name}, in euro.` }));
+  if (INDEXES[symbol]) return [{ code: INDEXES[symbol], name: "FOREX.com", step: "5", when: "Indice dal vivo, da FOREX.com." }];
   const [ticker, market] = symbol.split(":"), m = MARKETS[market], out = [];
-  let code = "";
-  try { code = await gettexCode(symbol); } catch { /* si usa la borsa d'origine; al prossimo giro si riprova */ }
-  if (code) out.push({ code: "GETTEX:" + code, name: "Gettex", step: "5", when: "Dal vivo da Gettex (Germania), in euro." });
+  try { await gettexCodes([symbol]); } catch { /* si usa la borsa d'origine; al prossimo giro si riprova */ }
+  if (german[symbol]) out.push({ code: "GETTEX:" + german[symbol], name: "Gettex", step: "5", when: "Dal vivo da Gettex (Germania), in euro." });
   if (m) out.push({ code: `${m[0]}:${ticker}`, name: m[1], step: m[2], when: m[2] === "D" ? `${m[1]}: solo la chiusura di ogni giorno.` : `${m[1]}: circa 15 minuti di ritardo.` });
   return out;
 }
+// Tutto il portafoglio in un grafico solo: TradingView somma i titoli, ognuno moltiplicato per la sua quota.
+// Gli arrivano solo le proporzioni, mai gli euro: la somma vale 100 al momento in cui sono stati dati i pesi.
+const BASKET_MAX = 10; // limite di TradingView, cambi compresi
+async function basketSources(titles) {
+  const on = titles.filter((t) => t.quota > 0 && t.rif_eur > 0).sort((a, b) => b.quota - a.quota);
+  try { await gettexCodes(on.map((t) => t.simbolo)); } catch { /* borse d'origine */ }
+  const build = async (origin) => {
+    const parts = [], used = new Set(), out = [];
+    for (const t of on) {
+      const all = await chartSources(t.simbolo), src = t.tipo === "crypto" ? all[0] : origin ? all.find((x) => x.name !== "Gettex") : all[0];
+      const fx = src && t.tipo !== "crypto" && src.name !== "Gettex" && t.valuta !== "EUR" ? "FX:EUR" + t.valuta : "";
+      const need = src ? [src.code, ...(fx ? [fx] : [])].filter((c) => !used.has(c)) : [];
+      if (!src || used.size + need.length > BASKET_MAX) { out.push(t.nome); continue; }
+      need.forEach((c) => used.add(c));
+      parts.push({ code: src.code, fx, t, gettex: src.name === "Gettex" });
+    }
+    if (!parts.length) return null;
+    const total = parts.reduce((n, p) => n + p.t.quota, 0);
+    // Prima le azioni e poi le crypto: TradingView prende i decimali dal primo della fila.
+    parts.sort((a, b) => (a.t.tipo === "crypto") - (b.t.tipo === "crypto") || a.t.rif_eur - b.t.rif_eur);
+    const groups = new Map();
+    for (const p of parts) {
+      const c = (100 * p.t.quota / total / p.t.rif_eur).toFixed(12).replace(/0+$/, "").replace(/\.$/, "");
+      groups.set(p.fx, [...(groups.get(p.fx) || []), `${c}*${p.code}`]);
+    }
+    return { code: [...groups].map(([fx, l]) => (fx ? `(${l.join("+")})/${fx}` : l.join("+"))).join("+"), basket: true, step: "D", out, gettex: parts.some((p) => p.gettex), name: origin ? "borse d'origine" : "Gettex", ...(origin ? { go: "Passa alle borse d'origine" } : {}) };
+  };
+  const best = await build(false);
+  if (!best) return [];
+  const plain = best.gettex ? await build(true) : null;
+  return plain ? [best, plain] : [best];
+}
 function chartFrame(src, name, full) {
   const set = { autosize: true, symbol: src.code, interval: src.step, timezone: "Europe/Rome", theme: "dark", style: "3", backgroundColor: getComputedStyle(document.body).getPropertyValue(full ? "--bg" : "--card").trim(), hide_top_toolbar: !full, hide_side_toolbar: !full || !wide.matches,
-    withdateranges: full, allow_symbol_change: full, hide_volume: !full, save_image: false, calendar: false, support_host: "https://www.tradingview.com", width: "100%", height: "100%" };
+    withdateranges: full, allow_symbol_change: full && !src.basket, hide_legend: !!src.basket, hide_volume: !full || !!src.basket, save_image: false, calendar: false, support_host: "https://www.tradingview.com", width: "100%", height: "100%" };
   return el("iframe", { src: "https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=it#" + encodeURIComponent(JSON.stringify(set)), title: "Grafico di " + name,
     sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox", tabIndex: full ? 0 : -1 });
 }
@@ -1591,36 +1626,46 @@ function openBig(src, name, from) {
 }
 $("bigClose").addEventListener("click", closeBig);
 
-// Riquadro del grafico: compare quando c'è almeno un titolo. onPick avvisa l'elenco sotto quale titolo è scelto.
-function chartBox(onPick) {
-  let list = null, pick = store.get("grafico", ""), other = false, shown = "", visible = false, turn = 0, away = 0, src = null;
-  const names = el("select", { "aria-label": "Titolo del grafico", on: { change: () => choose(names.value) } });
-  const hole = el("div", { style: "height:100%" }), zoom = el("button", { class: "zoom", type: "button", on: { click: () => src && openBig(src, title().nome, zoom) } });
-  const info = el("p", { class: "foot" }), swap = linkBtn("", () => { other = !other; draw(); });
+// Riquadro del grafico: si apre sulla media pesata di tutti i titoli; dal menu o dall'elenco se ne può guardare uno solo.
+const ALL = "*";
+function chartBox(allName, onPick) {
+  let list = null, equal = false, pick = ALL, other = false, shown = "", visible = false, turn = 0, away = 0, src = null;
+  const names = el("select", { "aria-label": "Cosa mostra il grafico", on: { change: () => choose(names.value) } });
+  const hole = el("div", { style: "height:100%" }), zoom = el("button", { class: "zoom", type: "button", on: { click: () => src && openBig(src, label(), zoom) } });
+  const info = el("p", { class: "foot" }), swap = linkBtn("", () => { other = !other; draw(); }), weigh = linkBtn("", () => prefill("Nel mio portafoglio ho ", true));
   const frame = el("div", { class: "frame" }, hole, zoom);
-  const root = el("div", { class: "chart", hidden: true }, section("Grafico", names), frame, el("div", { class: "under" }, info, swap));
+  const root = el("div", { class: "chart", hidden: true }, section("Grafico", names), frame, el("div", { class: "under" }, info, el("div", { class: "tools" }, weigh, swap)));
   const title = () => (list || []).find((t) => t.simbolo === pick);
+  const label = () => (pick === ALL ? allName : title().nome);
   const empty = (what) => { shown = ""; src = null; zoom.hidden = true; hole.replaceChildren(...(what ? [note(what)] : [])); };
+  const credit = () => ["Grafico di ", el("a", { href: "https://it.tradingview.com/" + (src.basket ? "" : `symbols/${encodeURIComponent(src.code.replace(":", "-"))}/`), target: "_blank", rel: "noopener" }, "TradingView"), "."];
   async function draw() {
-    const t = title();
-    if (!t || !visible) return;
-    const mine = ++turn;
+    if (!list || !list.length || !visible) return;
+    const mine = ++turn, whole = pick === ALL;
     if (!shown) empty("Carico il grafico…");
-    const all = await chartSources(t.simbolo);
+    const all = whole ? await basketSources(list) : await chartSources(title().simbolo);
     if (mine !== turn || !visible) return;
     const at = other && all[1] ? 1 : 0;
     swap.hidden = all.length < 2;
-    if (all.length > 1) swap.textContent = "Passa a " + all[1 - at].name;
-    if (!all.length) { info.textContent = ""; empty("Per questo titolo TradingView non dà un grafico gratuito."); return; }
+    if (all.length > 1) swap.textContent = all[1 - at].go || "Passa a " + all[1 - at].name;
+    weigh.hidden = !whole;
+    weigh.textContent = equal ? "Dia un peso ai titoli" : "Cambi i pesi";
+    if (!all.length) { info.textContent = ""; empty(whole ? "Mancano i prezzi per fare la media. Prema «Aggiorna»." : "Per questo titolo TradingView non dà un grafico gratuito."); return; }
     src = all[at];
-    info.replaceChildren(src.when + " Grafico di ", el("a", { href: "https://it.tradingview.com/symbols/" + encodeURIComponent(src.code.replace(":", "-")) + "/", target: "_blank", rel: "noopener" }, "TradingView"));
+    // Titoli che non entrano: senza peso (l'utente non ha detto quanto ci ha messo) oppure senza grafico.
+    const none = whole ? list.filter((t) => !(t.quota > 0)).map((t) => t.nome) : [];
+    info.replaceChildren(...(whole ? [
+      equal ? "Media dei titoli: per ora pesano tutti uguale. Dica quanti euro ha su ciascuno. " : "Media pesata: più soldi ha su un titolo, più conta. 100 = quando ha dato i pesi. ",
+      "Un punto al giorno, l'ultimo si muove durante la giornata. ",
+      none.length ? `Senza peso, non contano: ${none.join(", ")}. ` : "", src.out.length ? `Non disponibili nel grafico: ${src.out.join(", ")}. ` : "",
+    ] : [src.when + " "]), ...credit());
     zoom.hidden = false;
-    zoom.setAttribute("aria-label", `Ingrandisci il grafico di ${t.nome}`);
+    zoom.setAttribute("aria-label", `Ingrandisci il grafico: ${label()}`);
     // Si ricarica solo se cambia davvero: a ogni aggiornamento dei prezzi il grafico resta dov'è.
-    if (shown !== src.code) { shown = src.code; hole.replaceChildren(chartFrame(src, t.nome, false)); }
+    if (shown !== src.code) { shown = src.code; hole.replaceChildren(chartFrame(src, label(), false)); }
   }
   function choose(symbol) {
-    if (symbol !== pick) { pick = symbol; other = false; shown = ""; store.set("grafico", pick); }
+    if (symbol !== pick) { pick = symbol; other = false; shown = ""; }
     names.value = pick;
     onPick();
     draw();
@@ -1634,27 +1679,44 @@ function chartBox(onPick) {
   return {
     root,
     is: (symbol) => symbol === pick,
-    choose(symbol) { choose(symbol); root.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); },
-    show(titles) {
-      const added = list && titles.find((t) => !list.some((x) => x.simbolo === t.simbolo)); // appena dettato: si mostra subito
-      list = titles;
+    choose(symbol) { choose(symbol === pick ? ALL : symbol); root.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); },
+    show(titles, same) {
+      list = titles; equal = same;
       root.hidden = !list.length;
       if (!list.length) { empty(); return; }
-      if (added || !title()) { pick = (added || list[0]).simbolo; other = false; shown = ""; }
-      names.hidden = list.length < 2;
-      names.replaceChildren(...list.map((t) => el("option", { value: t.simbolo }, t.nome)));
+      if (pick !== ALL && !title()) { pick = ALL; other = false; shown = ""; }
+      names.replaceChildren(el("option", { value: ALL }, allName), ...list.map((t) => el("option", { value: t.simbolo }, t.nome)));
       names.value = pick;
       draw();
     },
   };
 }
 
+// Prezzi dal vivo: li rinnova il server a ogni apertura della pagina. Crypto sempre; azioni ed ETF americani con la chiave gratuita di Finnhub.
+async function freshPrices() {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 7000);
+  try {
+    const r = await fetch(API.replace(/telegram-webhook\/voce$/, "quotazioni"), { method: "POST", headers: { authorization: "Bearer " + cfg.token }, signal: stop.signal });
+    return r.ok ? await r.json() : null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+// Gli altri titoli si leggono da Google Finanza, 250 ricerche al mese: si rinnovano da soli quanto spesso si può senza finirle prima.
+function searchDue(titles, left, usa) {
+  const paid = titles.filter((t) => t.tipo !== "crypto" && !(usa && /:(NASDAQ|NYSE|NYSEARCA|NYSEAMERICAN|BATS)$/.test(t.simbolo)));
+  const d = new Date(), day = d.getDay(), h = d.getHours();
+  if (!paid.length || left === null || day === 0 || day === 6 || h < 9 || h > 22) return false;
+  const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() + 1, perDay = (left - 40) / (paid.length * days);
+  if (perDay <= 0) return false;
+  const oldest = Math.min(...paid.map((t) => (t.aggiornato ? +new Date(t.aggiornato) : 0)));
+  return Date.now() - oldest > Math.max(1, 10 / perDay) * 3600000;
+}
+
 // Riquadro dei titoli. what: "tutti" (pagina di Jarvis e Investimenti) oppure "crypto" (con le notizie).
 function borsaBox(root, heading, what, full) {
-  let at = 0, busy = 0, data = null, fail = "", editing = false;
+  let at = 0, busy = 0, data = null, fail = "", editing = false, usa = true;
   const head = el("div"), box = el("div", { class: "cd" }), foot = el("p", { class: "foot" }), news = el("div", { class: "cd" });
-  const again = linkBtn("Aggiorna", () => load(true, true)), change = linkBtn("Modifica", () => { editing = !editing; draw(); });
-  const chart = chartBox(() => draw());
+  const again = linkBtn("↻ Aggiorna", () => load(true, true)), change = linkBtn("Modifica", () => { editing = !editing; draw(); });
+  const chart = chartBox(what === "crypto" ? "Le mie crypto" : "Il mio portafoglio", () => draw());
   root.append(el("div", { class: "top" }, el("h2", {}, heading), again), head, chart.root,
     section(what === "crypto" ? "Le Sue crypto" : "I Suoi titoli", el("div", { class: "tools" }, full && change, linkBtn("Aggiungi", () => prefill(what === "crypto" ? "Segui questa crypto: " : "Aggiungi ai miei titoli: ", true)))), box);
   if (what === "crypto") root.append(section("Notizie sui Suoi titoli"), news);
@@ -1670,6 +1732,7 @@ function borsaBox(root, heading, what, full) {
     change.textContent = editing ? "Fine" : "Modifica";
     box.replaceChildren(...(list.length ? list.map((t) => el("div", { class: editing ? "r" : "r sel" },
       el(editing ? "div" : "button", editing ? { class: "t" } : { class: "t pick", type: "button", "aria-pressed": String(chart.is(t.simbolo)), "aria-label": `Grafico di ${t.nome}`, on: { click: () => chart.choose(t.simbolo) } }, t.nome, el("small", {}, [t.quantita !== null && `${plain(t.quantita)} ${t.tipo === "crypto" ? t.simbolo.replace("-EUR", "") : (t.tipo === "azione" ? ["azione", "azioni"] : ["quota", "quote"])[t.quantita === 1 ? 0 : 1]}`,
+        t.peso_pct > 0 && !data.pesi_uguali && `peso ${t.peso_pct.toLocaleString("it-IT", { maximumFractionDigits: 1 })}%`,
         full && t.rispetto_al_prezzo_medio_pct !== null && `${percent(t.rispetto_al_prezzo_medio_pct)} sul prezzo medio`].filter(Boolean).join(" · ") || t.simbolo)),
       !editing && spark(t.grafico, (t.variazione_pct ?? 0) >= 0),
       el("div", { class: "val" }, t.valore_eur !== null ? money(t.valore_eur) : t.prezzo !== null ? money(t.prezzo, t.valuta) : "—",
@@ -1678,21 +1741,33 @@ function borsaBox(root, heading, what, full) {
     )) : [note(what === "crypto" ? "Nessuna crypto seguita." : "Nessun titolo. Prema «Aggiungi» e dica quali segue, anche a voce.")]));
     news.replaceChildren(...(data.notizie.length ? data.notizie.map((n) => el("a", { class: "r news", href: n.link, target: "_blank", rel: "noopener" },
       el("div", { class: "t" }, n.titolo, el("small", {}, [n.titolo_di_borsa, n.fonte, n.data].filter(Boolean).join(" · "))))) : [note("Nessuna notizia salvata.", linkBtn("Chieda a Borsa", () => toAgent("borsa", "Quali notizie contano oggi per i mercati e le crypto?")))]));
-    const times = data.titoli.map((t) => t.aggiornato).filter(Boolean).sort(), old = times[0] && new Date(times[0]);
-    foot.textContent = [old && `Prezzi letti ${dayName(old)} alle ${hhmm(old)}`, data.titoli.some((t) => t.tipo === "crypto") && "crypto: dati CoinGecko, ultime 24 ore",
+    const shownTitles = data.titoli.filter((t) => what === "tutti" || t.tipo === "crypto"), times = shownTitles.map((t) => t.aggiornato).filter(Boolean).sort();
+    const old = times[0] && new Date(times[0]), last = times.length && new Date(times[times.length - 1]);
+    const when = (d) => `${dayName(d)} alle ${hhmm(d)}`;
+    foot.textContent = [old && (last - old < 120000 ? `Prezzi letti ${when(last)}` : `Prezzi letti tra ${when(old)} e ${when(last)}`), data.titoli.some((t) => t.tipo === "crypto") && "crypto: dati CoinGecko, ultime 24 ore",
       data.ricerche_rimaste !== null && `ricerche rimaste questo mese: ${data.ricerche_rimaste}`].filter(Boolean).join(" · ");
   }
   async function load(force, fresh) {
-    if (!cfg.token || (!force && Date.now() - at < 60000)) return;
+    if (!cfg.token || (!force && Date.now() - at < 5000)) return;
     at = Date.now();
     const mine = ++busy;
-    if (fresh) again.textContent = "Aggiorno…";
-    try { const j = await dati("borsa", { aggiorna: !!fresh }); if (mine === busy) { data = j; fail = ""; } }
-    catch (x) { if (mine === busy) { fail = x.message; at = 0; } }
+    again.textContent = "Aggiorno…";
+    const read = async (search) => {
+      try { const j = await dati("borsa", { aggiorna: search }); if (mine === busy) { data = j; fail = ""; } }
+      catch (x) { if (mine === busy) { fail = x.message; at = 0; } }
+      if (mine === busy) { show(); draw(); }
+    };
+    if (!data || force) await read(false); // subito l'ultimo prezzo salvato, poi quelli nuovi
+    const live = data && data.titoli.length ? await freshPrices() : null;
     if (mine !== busy) return;
-    again.textContent = "Aggiorna";
-    if (data) chart.show(data.titoli.filter((t) => what === "tutti" || t.tipo === "crypto"));
-    draw();
+    if (live) usa = live.usa;
+    const search = !!data && (!!fresh || searchDue(data.titoli, data.ricerche_rimaste, usa));
+    if (search || (live && live.aggiornati.length)) await read(search);
+    if (mine !== busy) return;
+    again.textContent = "↻ Aggiorna";
+  }
+  function show() {
+    if (data) chart.show(data.titoli.filter((t) => what === "tutti" || t.tipo === "crypto"), !!data.pesi_uguali);
   }
   draw();
   return { load };
@@ -2006,8 +2081,8 @@ async function checkUpdate() {
 }
 checkUpdate();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkUpdate(); refreshPages(false); if (!push.busy) { push.said = ""; drawPush(); } } });
-// Calendario sempre allineato a Google: mentre la pagina è aperta si rilegge ogni minuto.
-setInterval(() => { if (!document.hidden) for (const side of ["left", "right"]) if (seen[side] && live[side] && live[side].id === "oggi") live[side].load(false); }, 60000);
+// Calendario e quotazioni sempre aggiornati: mentre la pagina è aperta si rileggono ogni minuto.
+setInterval(() => { if (!document.hidden) for (const side of ["left", "right"]) if (seen[side] && live[side] && ["oggi", "borsamail", "investimenti", "crypto"].includes(live[side].id)) live[side].load(false); }, 60000);
 drawMenu();
 mountPages();
 setState("idle", SR ? LABELS.idle : "Tocchi il campo in basso e usi il microfono della tastiera");
