@@ -15,11 +15,13 @@
 :root{color-scheme:dark;--bg:#05080d;--ink:#dff4ff;--dim:#7fa3b5;--cyan:#3fd0ff;--core:#e1f8ff;--line:#13303d;--card:#0b1820}
 body[data-agent=borsa]{--cyan:#28e6aa;--line:#123a33;--card:#091a19;--dim:#7fb0a4}
 body[data-agent=viaggi]{--cyan:#ffb45a;--line:#3d2a22;--card:#1b1213;--dim:#b89c8c}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+header,nav,.top,.sec,.wkrow,button,summary{-webkit-user-select:none;user-select:none}
 [hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overflow:hidden}
 button,input,select{font:inherit;color:inherit}
+@media (pointer:coarse){.side,#log{scrollbar-width:none}.side::-webkit-scrollbar,#log::-webkit-scrollbar{display:none}button:focus:not(:focus-visible),summary:focus:not(:focus-visible){outline:0}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -69,7 +71,7 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
 .val{flex:none;text-align:right;font-variant-numeric:tabular-nums}.spark{flex:none;width:56px;height:26px}
 .foot{margin:0;color:var(--dim);font-size:13px}.foot a{color:inherit}
 .chart{display:flex;flex-direction:column;gap:12px}.chart .sec{margin-top:0;gap:14px}
-.chart select{min-width:0;max-width:68%;height:44px;border:0;background:transparent;color:var(--cyan);font-size:15px;text-align:right;text-overflow:ellipsis}.chart option{color:#e8f6fb;background:#0b141b}
+.chart select{min-width:0;max-width:68%;height:44px;border:0;background:transparent;color:var(--cyan);font-size:16px;text-align:right;text-overflow:ellipsis}.chart option{color:#e8f6fb;background:#0b141b}
 .frame{position:relative;height:236px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
 .frame iframe{display:block;width:100%;height:100%;border:0;pointer-events:none}.frame .note{padding:0 14px;height:100%}
 .zoom{position:absolute;inset:0;width:100%;padding:0;border:0;border-radius:18px;background:transparent}
@@ -123,32 +125,74 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
 <style>
 @media (min-width:720px){#app{max-width:760px;margin:0 auto}.viz{width:min(56vh,520px)}header{padding-top:20px}}
 /* Mac e schermi larghi: le due pagine stanno ai lati del cervello, senza scorrere. */
-@media (min-width:1000px){
-#app{max-width:none;display:grid;grid-template-columns:clamp(300px,28vw,360px) minmax(0,1fr) clamp(300px,28vw,360px);grid-template-rows:auto minmax(0,1fr)}
+@media (min-width:820px) and (min-height:480px){
+#app{max-width:none;display:grid;grid-template-columns:clamp(248px,27vw,360px) minmax(0,1fr) clamp(248px,27vw,360px);grid-template-rows:auto minmax(0,1fr)}
 header{grid-area:1/2;padding:14px 24px 0}#dots{display:none}#pager{display:contents}
 #left{grid-area:1/1/3/2;border-right:1px solid var(--line)}#right{grid-area:1/3/3/4;border-left:1px solid var(--line)}
-.side{padding:16px 20px 28px;background:#04070b}#center{grid-area:2/2;width:100%;max-width:820px;margin:0 auto;height:auto;min-height:0}
-#menu{padding:70px 0 0 calc(clamp(300px,28vw,360px) + 14px)}#agents{width:380px}}
+.side{padding:16px clamp(12px,1.4vw,20px) 28px;background:#04070b}#center{grid-area:2/2;width:100%;max-width:820px;margin:0 auto;height:auto;min-height:0}
+#menu{padding:70px 0 0 calc(clamp(248px,27vw,360px) + 14px)}#agents{width:380px}}
 #log{flex:1 1 auto;overflow-y:auto;padding:8px 16px 12px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(to bottom,transparent,#000 24px)}
 .msg{max-width:88%;padding:10px 14px;border-radius:18px;font-size:16px;overflow-wrap:anywhere}
 .me{align-self:flex-end;background:#12202a;color:var(--ink);border-bottom-right-radius:6px}
 .jarvis{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
 .link{display:inline-block;margin:6px 6px 0 0;padding:6px 14px;border-radius:999px;background:var(--cyan);color:#031018;font-weight:600;text-decoration:none;font-size:15px}
-form.bar{display:flex;gap:8px;padding:8px 16px 12px}
-form.bar input{flex:1;height:46px;padding:0 16px;border-radius:23px;border:1px solid var(--line);background:var(--card);font-size:16px}
-form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;background:var(--cyan);color:#031018;font-weight:600}
+/* ---- Chat: casella che cresce fino a quattro righe, allegati ---- */
+form.bar{display:flex;align-items:flex-end;gap:6px;padding:8px 12px 12px}
+.field{flex:1;min-width:0;border:1px solid var(--line);border-radius:23px;background:var(--card)}.field:focus-within{border-color:var(--cyan)}
+form.bar textarea{display:block;width:100%;height:44px;max-height:110px;margin:0;padding:11px 16px;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:16px;line-height:22px;resize:none;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+form.bar button{flex:none;width:46px;height:46px;padding:0;border:0;border-radius:50%;display:grid;place-items:center}
+#clip{background:transparent;color:var(--cyan)}#send{background:var(--cyan);color:#031018}#send:disabled{opacity:.4}
+#files{display:flex;gap:10px;padding:10px 12px 0;overflow-x:auto;scrollbar-width:none}
+.fchip{position:relative;flex:none;display:flex;align-items:center;gap:8px;height:56px;max-width:190px;border-radius:14px;background:#0a141b;border:1px solid var(--line);font-size:14px}
+.fchip img{width:54px;height:54px;border-radius:13px;object-fit:cover}.fchip span{padding:0 34px 0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fchip.pic{border:0;overflow:visible}.fchip button{position:absolute;right:3px;top:3px;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:#05080dcc;color:var(--ink);font-size:17px;line-height:1}.fchip button::after{content:"";position:absolute;inset:-9px}
+.msg .pics{display:flex;flex-wrap:wrap;gap:6px;margin:2px -4px 6px}.msg .pics img{display:block;max-width:min(220px,100%);max-height:200px;border-radius:12px}.msg .pics span{padding:6px 10px;border-radius:10px;background:#0a141b;font-size:14px;overflow-wrap:anywhere}
+.drop #center{outline:2px dashed var(--cyan);outline-offset:-10px;border-radius:20px}
+/* ---- Settimana da trascinare ---- */
+.wk{overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;justify-content:flex-start!important;cursor:grab;user-select:none;-webkit-user-select:none}.wk::-webkit-scrollbar{display:none}
+.wk.drag{cursor:grabbing;scroll-snap-type:none}.wk.drag button{pointer-events:none}
+.week{flex:0 0 100%;display:flex;justify-content:space-between;scroll-snap-align:start;scroll-snap-stop:always}
+/* ---- Tendine, note, offerte ---- */
+.fold summary{display:flex;align-items:center;gap:10px;min-height:48px;list-style:none;cursor:pointer;font-size:16px;font-weight:600}.fold summary::-webkit-details-marker{display:none}
+.fold summary::after{content:"›";color:var(--dim);font-size:24px;font-weight:400;line-height:1;transition:transform .2s}.fold[open] summary::after{transform:rotate(90deg)}.fold summary i{flex:1;color:var(--dim);font-style:normal;font-weight:400}
+.fold{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:0 14px}.fold>.cd{border:0;border-top:1px solid var(--line);border-radius:0;padding:4px 0;background:transparent}
+.nrow{display:block;width:100%;padding:10px 0;border:0;border-top:1px solid var(--line);background:transparent;text-align:left}.nrow:first-child{border-top:0}
+.nrow b,.nrow span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nrow b{font-weight:600;line-height:1.35}.nrow span{color:var(--dim);font-size:15px}
+.gday{margin:4px 0 -6px;font-size:15px;font-weight:600;color:var(--dim)}
+.find{display:block;width:100%;height:44px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:16px;-webkit-appearance:none;appearance:none}
+#ned{position:fixed;inset:0;z-index:9;background:var(--bg);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#ned form{height:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;padding:6px 16px 12px}#ned .top .act{margin:0}#ned .top .act:first-child{margin-left:-10px}
+#nTitle{height:52px;padding:0;border:0;outline:0;background:transparent;font-size:26px;font-weight:700}#nBody{flex:1;min-height:0;padding:4px 0;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:17px;line-height:1.5;resize:none}
+#nErr{min-height:0}
+.deal{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}.deal:first-child{border-top:0}.deal .t{flex:1;line-height:1.35;overflow-wrap:anywhere}.deal small{display:block;color:var(--dim);font-size:13px}.deal .val small{color:#35e0a1}
+.city{display:flex;align-items:baseline;gap:8px;padding:10px 0 2px;font-weight:600}.city small{color:var(--dim);font-size:13px;font-weight:400}.city:not(:first-child){border-top:1px solid var(--line)}.city+.deal{border-top:0}
+.base{height:44px;max-width:64%;border:0;background:transparent;color:var(--cyan);font-size:16px;text-align:right;text-overflow:ellipsis}.base option{color:#e8f6fb;background:#0b141b}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.add select{display:block;width:100%;height:46px;margin-top:6px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:#05080d;font-size:16px}
+.leg{margin:0 0 6px}.leg small{display:block;color:var(--dim);font-size:13px}.alt{margin:6px 0 2px;color:var(--dim);font-size:14px}
+.go{display:inline-flex;align-items:center;min-height:44px;color:var(--cyan);text-decoration:none;font-size:15px}
+.act{flex:none}.two .check{align-self:end;height:46px;margin:0}
+.pro,.con{margin:0 0 6px;padding-left:22px;position:relative}.pro::before,.con::before{position:absolute;left:2px;font-weight:700}.pro::before{content:"+";color:#35e0a1}.con::before{content:"−";color:#ff8f9b}
 </style>
   <section id="log" aria-live="polite"></section>
+  <div id="files" hidden></div>
   <form class="bar" id="form" autocomplete="off">
-    <input id="text" type="text" placeholder="Scriva o detti qui…" enterkeyhint="send" aria-label="Messaggio per Jarvis">
-    <button type="submit">Invia</button>
+    <button id="clip" type="button" aria-label="Allega foto o file"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <div class="field"><textarea id="text" rows="1" placeholder="Scriva o detti qui…" aria-label="Messaggio per Jarvis"></textarea></div>
+    <button id="send" type="submit" aria-label="Invia"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+    <input id="fileIn" type="file" multiple hidden accept="image/*,application/pdf,text/*,.pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx">
   </form>
   </div>
   <section class="panel side" id="right" aria-label="Pagina a destra"></section>
   </div>
 </main>
 <div id="menu" hidden><div id="agents"></div></div>
-<div id="big" role="dialog" aria-modal="true" aria-labelledby="bigName" hidden><div class="top"><h2 id="bigName"></h2><button class="icon" id="bigClose" type="button" aria-label="Chiudi il grafico">×</button></div></div>
+<div id="ned" role="dialog" aria-modal="true" aria-label="Nota" hidden><form id="nForm" autocomplete="off">
+  <div class="top"><button class="act" id="nDone" type="submit">‹ Note</button><div id="nDel"></div></div>
+  <input id="nTitle" type="text" maxlength="200" placeholder="Titolo" aria-label="Titolo" enterkeyhint="next">
+  <textarea id="nBody" maxlength="9500" placeholder="Testo" aria-label="Testo della nota"></textarea>
+  <p class="ferr" id="nErr" role="alert"></p>
+</form></div>
+<div id="big" role="dialog" aria-modal="true" aria-labelledby="bigName" hidden><div class="top"><h2 id="bigName"></h2><button class="act" id="bigSwap" type="button" style="margin:0 0 0 auto" hidden></button><button class="icon" id="bigClose" type="button" aria-label="Chiudi il grafico">×</button></div></div>
 
 <style>
 .sheet{position:fixed;inset:0;background:#05080df2;display:flex;flex-direction:column;padding:24px;z-index:9;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -233,7 +277,6 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
       <button class="btn" id="close" type="button">Chiudi</button>
     </div>
     <div class="row"><button class="btn" id="reset" type="button">Cambia codice</button></div>
-    <p style="margin:16px 0 0;font-size:13px">Safari dà alle app web solo poche voci del dispositivo (su iPhone spesso solo Alice), anche se ne ha scaricate altre: per questo la voce consigliata è quella generata dal server. Se il server non risponde, Jarvis usa da solo la voce del dispositivo.</p>
     <p id="ver" style="margin:10px 0 0;font-size:12px;opacity:.6"></p>
   </div>
 </div>
@@ -241,7 +284,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -788,30 +831,32 @@ function render(text) {
 // Se Lei lo chiede ("scrivi la conversazione in chat") si mostra tutto.
 const histories = { jarvis: [], borsa: [], viaggi: [] }; // una conversazione per agente
 let history = histories.jarvis;
-function log(who, text, show) {
-  history.push({ who, text, shown: !!show });
+function log(who, text, show, pics) {
+  history.push({ who, text, shown: !!show, pics });
   if (history.length > 200) history.shift();
-  if (show) add(who, text);
+  if (show) add(who, text, pics);
 }
 function showAll() {
   $("log").textContent = "";
-  for (const h of history) { h.shown = true; add(h.who, h.text); }
+  for (const h of history) { h.shown = true; add(h.who, h.text, h.pics); }
 }
 function showLast() {
   const i = history.map((h) => h.who).lastIndexOf("jarvis");
   if (i < 0) return false;
   const q = i > 0 && history[i - 1].who === "me" ? history[i - 1] : null;
-  if (q && !q.shown) { q.shown = true; add("me", q.text); }
+  if (q && !q.shown) { q.shown = true; add("me", q.text, q.pics); }
   if (!history[i].shown) { history[i].shown = true; add("jarvis", history[i].text); }
   return true;
 }
 // Nelle risposte a voce si mostrano solo i link (voli, hotel…), come pulsanti: il resto non si scrive.
 const onlyLinks = (text) => [...text.matchAll(/\[([^\]\n]{1,200})\]\((https:\/\/[^\s()]+)\)/g)].map((m) => m[0]).join("\n");
 
-function add(who, text) {
+function add(who, text, pics) {
   const div = document.createElement("div");
   div.className = "msg " + who;
   if (who === "jarvis") div.innerHTML = render(text); else div.textContent = text;
+  if (who === "me") div.style.whiteSpace = "pre-wrap";
+  if (pics && pics.length) div.prepend(el("div", { class: "pics" }, ...pics.map((p) => (p.mini ? el("img", { src: p.mini, alt: p.nome }) : el("span", {}, p.nome)))));
   const log = $("log");
   log.appendChild(div);
   while (log.children.length > 40) log.firstElementChild.remove();
@@ -1118,6 +1163,114 @@ function listen(again) {
   }
 }
 
+// ---------- Casella di testo e allegati ----------
+const field = $("text"), keyboard = matchMedia("(hover:hover) and (pointer:fine)");
+// La casella cresce con il testo fino a quattro righe, poi si scorre all'interno.
+function fit() { field.style.height = "44px"; field.style.height = Math.min(110, Math.max(44, field.scrollHeight)) + "px"; }
+field.addEventListener("input", fit);
+// Con una tastiera vera Invio manda e Maiusc+Invio va a capo; sul telefono Invio va a capo, come su WhatsApp.
+field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && keyboard.matches) { e.preventDefault(); $("form").requestSubmit(); } });
+
+let files = [], reading = 0, lastFiles = null; // allegati da mandare; ultimi mandati, per le domande successive
+const MAX_FILES = 4, MAX_SEND = 9.5e6;
+const toBase64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => no(new Error("lettura")); r.readAsDataURL(blob); });
+async function readImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+    const draw = async (max, q) => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      return await toBase64(await new Promise((ok) => c.toBlob(ok, "image/jpeg", q)));
+    };
+    return { dati: await draw(1568, .86), tipo: "image/jpeg", mini: "data:image/jpeg;base64," + await draw(440, .8) };
+  } finally { URL.revokeObjectURL(url); }
+}
+// Word, Excel e PowerPoint sono archivi zip: si legge il testo qui, senza mandare il file.
+async function unzip(buf, want) {
+  const v = new DataView(buf), out = new Map();
+  let e = buf.byteLength - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("archivio");
+  let p = v.getUint32(e + 16, true);
+  for (let i = v.getUint16(e + 10, true); i > 0; i--) {
+    const nl = v.getUint16(p + 28, true), name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nl)), at = v.getUint32(p + 42, true);
+    if (want.test(name)) {
+      const raw = new Blob([new Uint8Array(buf, at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), v.getUint32(p + 20, true))]);
+      out.set(name, new DOMParser().parseFromString(await new Response(v.getUint16(p + 10, true) ? raw.stream().pipeThrough(new DecompressionStream("deflate-raw")) : raw).text(), "application/xml"));
+    }
+    p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return out;
+}
+const tags = (node, name) => [...node.getElementsByTagNameNS("*", name)];
+const byNumber = (m) => [...m].sort((a, b) => Number(a[0].match(/(\d+)\.xml$/)?.[1]) - Number(b[0].match(/(\d+)\.xml$/)?.[1]));
+async function readOffice(file, kind) {
+  const buf = await file.arrayBuffer(), lines = (doc) => tags(doc, "p").map((p) => tags(p, "t").map((t) => t.textContent).join("")).join("\n");
+  if (kind === "docx") return lines((await unzip(buf, /^word\/document\.xml$/)).get("word/document.xml"));
+  if (kind === "pptx") return byNumber(await unzip(buf, /^ppt\/slides\/slide\d+\.xml$/)).map(([, d], i) => `Diapositiva ${i + 1}\n${lines(d)}`).join("\n\n");
+  const all = await unzip(buf, /^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/), text = (n) => tags(n, "t").map((t) => t.textContent).join("");
+  const shared = all.get("xl/sharedStrings.xml") ? tags(all.get("xl/sharedStrings.xml"), "si").map(text) : [];
+  all.delete("xl/sharedStrings.xml");
+  return byNumber(all).map(([, d], i) => `Foglio ${i + 1}\n` + tags(d, "row").map((r) => tags(r, "c").map((c) => {
+    const v = tags(c, "v")[0]?.textContent ?? "";
+    return c.getAttribute("t") === "s" ? shared[Number(v)] ?? "" : c.getAttribute("t") === "inlineStr" ? text(c) : v;
+  }).join("\t")).join("\n")).join("\n\n");
+}
+async function readFile(f) {
+  const nome = f.name || "foto.jpg", ext = (nome.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+  try {
+    if (/^image\//.test(f.type) || ["jpg", "jpeg", "png", "heic", "heif", "webp", "gif"].includes(ext)) return { nome, ...await readImage(f) };
+    if (f.type === "application/pdf" || ext === "pdf") {
+      if (f.size > 5e6) throw new Error("grande");
+      return { nome, tipo: "application/pdf", dati: await toBase64(f) };
+    }
+    const testo = (["docx", "xlsx", "pptx"].includes(ext) ? await readOffice(f, ext) : /^text\//.test(f.type) || ["txt", "md", "csv", "json", "tex", "py", "js", "java", "c", "html", "xml", "log"].includes(ext) ? await f.text() : null);
+    if (testo === null) throw new Error("tipo");
+    if (!testo.trim()) throw new Error("vuoto");
+    return { nome, testo: testo.slice(0, 120000) };
+  } catch (e) {
+    const why = { grande: "è troppo grande: al massimo 5 MB", tipo: "non è un tipo di file che so leggere: vanno bene foto, PDF, Word, Excel, PowerPoint e testi", vuoto: "è vuoto" }[e.message] || "non si riesce a leggere";
+    throw new Error(`«${nome}» ${why}.`);
+  }
+}
+const weight = (l) => l.reduce((n, f) => n + (f.dati || f.testo).length, 0);
+async function addFiles(list) {
+  if (!list.length) return;
+  const said = [];
+  $("status").textContent = "Preparo l'allegato…";
+  reading++; $("send").disabled = true; // il messaggio non parte senza la foto
+  for (const f of list) {
+    if (files.length >= MAX_FILES) { said.push(`Al massimo ${MAX_FILES} allegati alla volta.`); break; }
+    try { const r = await readFile(f); if (weight([...files, r]) > MAX_SEND) throw new Error("Gli allegati insieme sono troppo grandi."); files.push(r); drawFiles(); }
+    catch (e) { said.push(e.message); }
+  }
+  reading--; $("send").disabled = reading > 0;
+  $("status").textContent = said.join(" ") || LABELS[state];
+}
+function drawFiles() {
+  $("files").hidden = !files.length;
+  $("files").replaceChildren(...files.map((f) => el("div", { class: "fchip" + (f.mini ? " pic" : "") }, f.mini ? el("img", { src: f.mini, alt: f.nome }) : el("span", {}, f.nome),
+    el("button", { type: "button", "aria-label": "Togli " + f.nome, on: { click: () => { files = files.filter((x) => x !== f); drawFiles(); } } }, "×"))));
+}
+$("clip").addEventListener("click", () => $("fileIn").click());
+$("fileIn").addEventListener("change", (e) => { const l = [...e.target.files]; e.target.value = ""; addFiles(l); });
+field.addEventListener("paste", (e) => { const l = [...(e.clipboardData?.files || [])]; if (l.length) { e.preventDefault(); addFiles(l); } });
+addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); document.body.classList.add("drop"); } });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
+addEventListener("drop", (e) => { document.body.classList.remove("drop"); if (e.dataTransfer?.files.length) { e.preventDefault(); goTo(1); addFiles([...e.dataTransfer.files]); } });
+// Gli allegati partono con il messaggio. Per qualche domanda successiva si rimandano da soli, se sono leggeri: il server non li conserva.
+function takeFiles() {
+  const mine = files;
+  if (mine.length) { files = []; drawFiles(); lastFiles = weight(mine) < 2.2e6 ? { list: mine, at: Date.now(), left: 4, agent } : null; return { list: mine, again: false }; }
+  const l = lastFiles;
+  if (!l || l.agent !== agent || l.left < 1 || Date.now() - l.at > 600000) { lastFiles = null; return { list: [], again: false }; }
+  l.left--;
+  return { list: l.list, again: true };
+}
+
 // ---------- Domanda a Jarvis ----------
 // spoken = true se la domanda è arrivata a voce. Di norma Jarvis risponde a voce se gli si parla e per iscritto se gli si
 // scrive; nelle impostazioni si può scegliere "solo a voce" o "solo per iscritto".
@@ -1133,7 +1286,7 @@ const isRecap = (t) => /^\s*(jarvis[,\s]*)?((fammi|fai|dammi|facciamo)\s+)?(il\s
 const RECAP =
   "fammi il recap: 1) i miei impegni di oggi in agenda (se la giornata è quasi finita, anche quelli di domani mattina); " +
   "2) le email non lette davvero importanti, solo mittente e oggetto; " +
-  "3) i promemoria ancora in attesa e le cose da fare ancora aperte nella mia lista (usa todo_list), prima quelle più vicine alla scadenza; 4) come vanno oggi i miei titoli, in una frase, solo se ne ho di salvati (usa portfolio_list). " +
+  "3) i promemoria ancora in attesa, prima quelli più vicini; 4) come vanno oggi i miei titoli, in una frase, solo se ne ho di salvati (usa portfolio_list). " +
   "Per questo recap puoi usare qualche frase in più del solito, ma resta sintetico e naturale da ascoltare. Se una parte è vuota, dillo in poche parole.";
 // Comandi per far scrivere ciò che è stato detto a voce.
 const WRITE_ALL = /\b(scriv\w*|mostr\w*|mett\w*|fammi vedere)\b.*\bconversazion\w*/i;
@@ -1150,7 +1303,8 @@ async function ask(text, spoken, base) {
   let voice = cfg.reply === "voce" ? true : cfg.reply === "testo" ? false : spoken;
   if (spoken && WANTS_TEXT.test(text)) voice = false;
   if (!TTS) voice = false;
-  log("me", text, !voice);
+  const sent = recap || base ? { list: [], again: false } : takeFiles(), pics = sent.again ? [] : sent.list.map(({ nome, mini }) => ({ nome, mini }));
+  log("me", text, !voice || pics.length > 0, pics);
   setState("thinking");
   const song = music.has() && (daddy || (cfg.intro && fresh));
   const tune = song ? music.play(15) : null;
@@ -1163,10 +1317,12 @@ async function ask(text, spoken, base) {
     const res = await fetch(API, {
       method: "POST",
       headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" },
-      body: JSON.stringify({ text: daddy ? "Wake up, daddy is home! Sono appena rientrato: dammi un breve bentornato e poi " + RECAP : recap ? RECAP[0].toUpperCase() + RECAP.slice(1) : text, agente: recap ? "jarvis" : agent, ...(base ? { base: true } : {}) }),
+      body: JSON.stringify({ text: daddy ? "Wake up, daddy is home! Sono appena rientrato: dammi un breve bentornato e poi " + RECAP : recap ? RECAP[0].toUpperCase() + RECAP.slice(1) : text, agente: recap ? "jarvis" : agent, ...(base ? { base: true } : {}),
+        ...(sent.list.length ? { allegati: sent.list.map(({ nome, tipo, dati, testo }) => ({ nome, ...(testo !== undefined ? { testo } : { tipo, dati }), ...(sent.again ? { seguito: true } : {}) })) } : {}) }),
       signal: mine.signal,
     });
     if (res.status === 401) { setState("idle", "Codice non valido: scriva /app a Jarvis su Telegram"); showSetup(); return; }
+    if (res.status === 400) { const why = (await res.json().catch(() => null))?.error; lastFiles = null; if (ctl === mine) { music.stop(); setState("idle", why || "Richiesta non valida"); } return; }
     if (!res.ok) throw new Error("http " + res.status);
     const j = await res.json();
     if (ctl !== mine) return; // fermato da Lei mentre Jarvis pensava
@@ -1196,7 +1352,7 @@ async function ask(text, spoken, base) {
 // ---------- Agenti ----------
 // Jarvis coordina tutto; Borsa e Viaggi sono lo stesso Jarvis concentrato su un argomento (lo decide il server).
 const AGENTS = {
-  jarvis: { name: "Jarvis", info: "Coordina tutto: agenda, mail, promemoria", ask: "Scriva o detti qui…" },
+  jarvis: { name: "Jarvis", info: "Sa fare tutto: agenda, mail, borsa, viaggi", ask: "Scriva o detti qui…" },
   borsa: { name: "Borsa", info: "Investimenti, crypto, notizie e analisi", ask: "Chieda della borsa…" },
   viaggi: { name: "Viaggi", info: "Voli, hotel, ristoranti e itinerari", ask: "Chieda di un viaggio…" },
 };
@@ -1259,18 +1415,20 @@ function prefill(text, base) {
   goTo(1);
   basePrefix = base ? text.trim() : "";
   $("text").value = text;
+  fit();
   $("text").focus({ preventScroll: true });
+  $("text").setSelectionRange(text.length, text.length);
 }
 
 // Un tocco sulla × chiede "Togli?"; il secondo toglie davvero. Dopo pochi secondi torna com'era.
-function askRemove(label, fn) {
-  const b = el("button", { class: "del", type: "button", "aria-label": label }, "×");
+function askRemove(label, fn, text = "×") {
+  const cls = text === "×" ? "del" : "act", b = el("button", { class: cls, type: "button", "aria-label": label }, text);
   let armed = 0;
   b.addEventListener("click", (e) => {
     e.preventDefault();
     if (armed) { clearTimeout(armed); fn(); return; }
     b.className = "ask"; b.textContent = "Togli?";
-    armed = setTimeout(() => { armed = 0; b.className = "del"; b.textContent = "×"; }, 3500);
+    armed = setTimeout(() => { armed = 0; b.className = cls; b.textContent = text; }, 3500);
   });
   return b;
 }
@@ -1368,19 +1526,21 @@ function showToday() {
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.vai === "oggi") { showToday(); refreshPages(true); } });
 
-// ---------- Pagina "Oggi": calendario, cose da fare, sveglie, promemoria e appunti ----------
+// ---------- Pagina "Oggi": calendario, sveglie e promemoria, note ----------
+const BACK = 8, WEEKS = 61; // settimane tra cui scorrere: due mesi indietro, un anno avanti
 function pageOggi(root) {
   let sel = null; // null = oggi, anche dopo mezzanotte
-  let week = 0, at = 0, seq = 0, todos = null, rems = null, notes = null, fail = "";
+  let week = 0, goal = 0, at = 0, seq = 0, rems = null, fail = "", built = "", settle = 0;
   const cal = new Map();
   const selected = () => sel || midnight(new Date());
+  const monday = (w) => { const now = new Date(); return midnight(now, -((now.getDay() + 6) % 7) + w * 7); };
 
-  const title = el("h2"), back = linkBtn("Torna a oggi", () => { sel = null; week = 0; change(); });
+  const title = el("h2"), back = linkBtn("Torna a oggi", () => { sel = null; change(); show(0); });
   const strip = el("div", { class: "wk" });
-  const arrow = (dir, label) => el("button", { class: "arrow", type: "button", "aria-label": label, on: { click: () => { week += dir; drawWeek(); } } }, dir < 0 ? "‹" : "›");
-  const calFoot = el("p", { class: "foot" }), calBox = el("div", { class: "cd" }), todoBox = el("div", { class: "cd" }), remBox = el("div", { class: "cd" }), noteBox = el("div", { class: "cd" });
+  const arrow = (dir, label) => el("button", { class: "arrow", type: "button", "aria-label": label, on: { click: () => show(goal + dir) } }, dir < 0 ? "‹" : "›");
+  const calBox = el("div", { class: "cd" }), remBox = el("div", { class: "cd" });
 
-  // Moduli per aggiungere: restano fuori dagli elenchi, così un aggiornamento non cancella ciò che sta scrivendo.
+  // Modulo per aggiungere: resta fuori dall'elenco, così un aggiornamento non cancella ciò che sta scrivendo.
   function adder(fields, save) {
     const err = el("p", { class: "ferr", role: "alert" });
     const ok = el("button", { class: "btn main", type: "submit" }, "Aggiungi");
@@ -1394,103 +1554,199 @@ function pageOggi(root) {
     } } }, ...fields, err, el("div", { class: "row" }, ok, el("button", { class: "btn", type: "button", on: { click: () => { form.hidden = true; } } }, "Annulla")));
     return form;
   }
-  const tText = el("input", { type: "text", maxLength: 300, placeholder: "Cosa deve fare?", "aria-label": "Cosa da fare", required: true });
-  const tDue = el("input", { type: "date", "aria-label": "Entro quando" });
-  const tForm = adder([tText, el("label", {}, "Entro (facoltativo)", tDue)], () => dati("da_fare_aggiungi", { testo: tText.value, entro: tDue.value || null }));
   const rText = el("input", { type: "text", maxLength: 300, placeholder: "Di cosa La avviso?", "aria-label": "Testo del promemoria", required: true });
   const rWhen = el("input", { type: "datetime-local", "aria-label": "Quando", required: true });
   const rCall = el("input", { type: "checkbox" });
   const rForm = adder([rText, el("label", {}, "Quando", rWhen), el("label", { class: "check" }, rCall, " Sveglia: oltre alla notifica fa squillare Telegram")],
     () => dati("promemoria_aggiungi", { testo: rText.value, quando: new Date(rWhen.value).toISOString(), squilla: rCall.checked }));
-  const nText = el("textarea", { maxLength: 2000, placeholder: "Scriva l'appunto", "aria-label": "Appunto", required: true });
-  const nForm = adder([nText], () => dati("appunti_aggiungi", { testo: nText.value }));
-  const openForm = (form, first, prep) => () => { form.hidden = !form.hidden; if (!form.hidden) { if (prep) prep(); first.focus(); } };
+  const openForm = () => {
+    rForm.hidden = !rForm.hidden;
+    if (rForm.hidden) return;
+    const d = new Date(Date.now() + 3600000), s = selected();
+    if (s > midnight(new Date())) d.setFullYear(s.getFullYear(), s.getMonth(), s.getDate());
+    rWhen.value = `${ymd(d)}T${pad(d.getHours())}:00`;
+    rText.focus();
+  };
 
   root.append(
     el("div", { class: "top" }, title, back),
     el("div", { class: "wkrow" }, arrow(-1, "Settimana precedente"), strip, arrow(1, "Settimana successiva")),
-    section("Calendario", linkBtn("Aggiungi", () => prefill("Metti in calendario "))), calBox, calFoot,
-    section("Da fare", linkBtn("Aggiungi", openForm(tForm, tText))), tForm, todoBox,
-    section("Sveglie e promemoria", linkBtn("Aggiungi", openForm(rForm, rText, () => {
-      const d = new Date(Date.now() + 3600000), s = selected();
-      if (s > midnight(new Date())) d.setFullYear(s.getFullYear(), s.getMonth(), s.getDate());
-      rWhen.value = `${ymd(d)}T${pad(d.getHours())}:00`;
-    }))), rForm, el("div", { class: "cd pushnote", hidden: true }), remBox,
-    section("Appunti", linkBtn("Aggiungi", openForm(nForm, nText))), nForm, noteBox,
+    section("Calendario", linkBtn("Aggiungi", () => prefill("Metti in calendario "))), calBox,
+    section("Sveglie e promemoria", linkBtn("Aggiungi", openForm)), rForm, el("div", { class: "cd pushnote", hidden: true }), remBox,
   );
+  const notes = notesBox(root, "note", "Note");
 
+  // ---- Striscia dei giorni: si trascina con il dito, con il trackpad o tenendo premuto il mouse; le frecce restano.
+  function buildWeeks() {
+    built = ymd(new Date());
+    strip.replaceChildren(...Array.from({ length: WEEKS }, (_, w) => el("div", { class: "week" }, ...Array.from({ length: 7 }, (_, i) => {
+      const d = midnight(monday(w - BACK), i);
+      const b = el("button", { type: "button", "aria-label": d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) }, d.toLocaleDateString("it-IT", { weekday: "short" }), el("b", {}, String(d.getDate())));
+      b.dataset.d = ymd(d);
+      return b;
+    }))));
+  }
+  const smooth = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  function show(w, now) {
+    w = goal = Math.max(-BACK, Math.min(WEEKS - BACK - 1, w));
+    strip.scrollTo({ left: (w + BACK) * strip.clientWidth, behavior: now ? "auto" : smooth() });
+  }
   function drawWeek() {
+    if (built !== ymd(new Date())) { buildWeeks(); show(week, true); }
     const now = midnight(new Date()), s = selected();
     title.textContent = +s === +now ? "Oggi" : cap(s.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }));
     back.hidden = +s === +now && week === 0;
-    const mon = midnight(now, -((now.getDay() + 6) % 7) + week * 7);
-    strip.replaceChildren(...Array.from({ length: 7 }, (_, i) => {
-      const d = midnight(mon, i), on = +d === +s;
-      return el("button", { type: "button", class: (on ? "on" : "") + (+d === +now ? " now" : ""), "aria-pressed": String(on),
-        "aria-label": d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }),
-        on: { click: () => { sel = +d === +now ? null : d; change(); } } },
-        d.toLocaleDateString("it-IT", { weekday: "short" }), el("b", {}, String(d.getDate())));
-    }));
+    for (const b of strip.querySelectorAll(".on,.now")) { b.className = ""; b.removeAttribute("aria-pressed"); }
+    const mark = (d, c) => strip.querySelector(`[data-d="${ymd(d)}"]`)?.classList.add(c);
+    mark(now, "now"); mark(s, "on"); strip.querySelector(".on")?.setAttribute("aria-pressed", "true");
   }
+  strip.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    sel = b.dataset.d === ymd(new Date()) ? null : fromYmd(b.dataset.d);
+    change();
+  });
+  // Arrivati su un'altra settimana si sceglie lo stesso giorno di quella, come nel Calendario di iPhone.
+  strip.addEventListener("scroll", () => {
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      if (!strip.clientWidth || strip.classList.contains("drag")) return;
+      const w = Math.round(strip.scrollLeft / strip.clientWidth) - BACK;
+      goal = w;
+      if (w === week) return;
+      week = w;
+      const s = selected(), first = monday(w);
+      if (s < first || s >= midnight(first, 7)) { const d = midnight(first, (s.getDay() + 6) % 7); sel = w === 0 ? null : d; change(); } else drawWeek();
+    }, 120);
+  }, { passive: true });
+  let from = null;
+  strip.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button === 0) from = { x: e.clientX, left: strip.scrollLeft, moved: false }; });
+  strip.addEventListener("pointermove", (e) => {
+    if (!from) return;
+    if (!from.moved && !(e.buttons & 1)) { from = null; return; }
+    const dx = e.clientX - from.x;
+    if (!from.moved && Math.abs(dx) < 5) return;
+    if (!from.moved) { from.moved = true; strip.classList.add("drag"); strip.setPointerCapture(e.pointerId); }
+    strip.scrollLeft = from.left - dx;
+  });
+  const drop = (e) => {
+    const f = from; from = null;
+    if (!f || !f.moved) return;
+    const dx = e.clientX - f.x, start = Math.round(f.left / strip.clientWidth) - BACK, by = Math.round(-dx / strip.clientWidth) || (Math.abs(dx) > 40 ? -Math.sign(dx) : 0);
+    show(start + by);
+    setTimeout(() => { strip.classList.remove("drag"); strip.dispatchEvent(new Event("scroll")); }, 400);
+  };
+  strip.addEventListener("pointerup", drop); strip.addEventListener("pointercancel", drop);
+  let w0 = 0;
+  new ResizeObserver(() => { if (strip.clientWidth && strip.clientWidth !== w0) { w0 = strip.clientWidth; show(week, true); } }).observe(strip);
+
   function drawCal() {
     const s = selected(), c = cal.get(ymd(s)), end = midnight(s, 1);
-    calFoot.textContent = c && c.stato === "ok" ? `Google Calendar, letto alle ${hhmm(c.letto)}` : "";
     if (!c) { calBox.replaceChildren(fail ? note(fail, linkBtn("Riprova", () => load(true))) : note("Carico…")); return; }
     if (c.stato === "non_collegato") { calBox.replaceChildren(note("Google non è collegato. Scriva /google a Jarvis su Telegram.")); return; }
     if (c.stato !== "ok") { calBox.replaceChildren(note("Non riesco a leggere il calendario.", linkBtn("Riprova", () => load(true)))); return; }
     if (!c.eventi.length) { calBox.replaceChildren(note("Nessun impegno.")); return; }
-    const rows = c.eventi.map((e) => {
+    calBox.replaceChildren(...c.eventi.map((e) => {
       const a = e.tutto_il_giorno ? null : new Date(e.inizio), b = e.tutto_il_giorno ? null : new Date(e.fine);
       const till = !b ? "" : b > end ? `fino a ${dayName(b)} alle ${hhmm(b)}` : `fino alle ${hhmm(b)}`;
       const sub = [till, e.luogo].filter(Boolean).join(" · ");
       return el("div", { class: "r" }, el("span", { class: "tm" }, !a ? "Tutto il giorno" : a < s ? "In corso" : hhmm(a)),
         el("div", { class: "t" }, e.titolo, sub && el("small", {}, sub)));
-    });
-    calBox.replaceChildren(...rows);
+    }));
   }
-  const remove = (label, fn) => el("button", { class: "del", type: "button", "aria-label": label, on: { click: fn } }, "×");
-  // Cambia subito sullo schermo, poi avvisa il server; se non riesce, ricarica com'è davvero.
-  async function edit(apply, op, extra) {
-    seq++;
-    apply();
-    drawLists();
-    try { const j = await dati(op, extra); if (j.ok === false) await load(true); }
-    catch { await load(true); }
-  }
-  function drawLists() {
-    if (!todos) { for (const b of [todoBox, remBox, noteBox]) b.replaceChildren(fail ? note(fail) : note("Carico…")); return; }
-    const today = ymd(new Date());
-    todoBox.replaceChildren(...(todos.length ? todos.map((x) => el("div", { class: "r" },
-      el("button", { class: "ck" + (x.fatta ? " d" : ""), type: "button", role: "checkbox", "aria-checked": String(x.fatta), "aria-label": x.testo,
-        on: { click: () => edit(() => { x.fatta = !x.fatta; }, "da_fare_segna", { id: x.id, fatta: !x.fatta }) } }),
-      el("div", { class: "t" + (x.fatta ? " done" : "") }, x.testo, x.entro && !x.fatta && el("small", { class: x.entro < today ? "late" : "" }, (x.entro < today ? "scaduta " : "entro ") + dayName(fromYmd(x.entro)))),
-      remove("Togli " + x.testo, () => edit(() => { todos = todos.filter((y) => y !== x); }, "da_fare_togli", { id: x.id })),
-    )) : [note("Niente da fare.")]));
+  function drawRems() {
+    if (!rems) { remBox.replaceChildren(note(fail || "Carico…")); return; }
     remBox.replaceChildren(...(rems.length ? rems.map((x) => {
       const d = new Date(x.quando);
       return el("div", { class: "r" }, el("span", { class: "tm" }, hhmm(d)),
         el("div", { class: "t" }, x.testo, el("small", {}, dayName(d) + (x.squilla ? " · sveglia" : ""))),
-        remove("Togli " + x.testo, () => edit(() => { rems = rems.filter((y) => y !== x); }, "promemoria_togli", { id: x.id })));
+        el("button", { class: "del", type: "button", "aria-label": "Togli " + x.testo, on: { click: async () => {
+          // Cambia subito sullo schermo, poi avvisa il server; se non riesce, ricarica com'è davvero.
+          seq++; rems = rems.filter((y) => y !== x); drawRems();
+          try { const j = await dati("promemoria_togli", { id: x.id }); if (j.ok === false) await load(true); } catch { await load(true); }
+        } } }, "×"));
     }) : [note("Nessun promemoria in attesa.")]));
-    noteBox.replaceChildren(...(notes.length ? notes.map((x) => el("div", { class: "r" },
-      el("div", { class: "t pre" }, x.testo, el("small", {}, dayName(new Date(x.data)))),
-      askRemove("Togli l'appunto", () => edit(() => { notes = notes.filter((y) => y !== x); }, "appunti_togli", { id: x.id }))))
-      : [note("Nessun appunto. Può anche dire «prendi nota…».")]));
   }
-  function change() { drawWeek(); drawCal(); load(true); }
-  async function load(force) {
+  function change() { drawWeek(); drawCal(); load(true, true); }
+  async function load(force, onlyDay) {
     if (!cfg.token || (!force && Date.now() - at < 30000)) return;
     at = Date.now();
+    if (!onlyDay) notes.load(force);
     const mine = ++seq, s = selected(), key = ymd(s);
     try {
       const j = await dati("giorno", { from: s.toISOString(), to: midnight(s, 1).toISOString() });
-      cal.set(key, { ...j.calendario, letto: new Date() });
+      cal.set(key, j.calendario);
       fail = "";
-      if (mine === seq) { todos = j.da_fare; rems = j.promemoria; notes = j.appunti || []; } // se intanto ha modificato qualcosa, vale la modifica
+      if (mine === seq) rems = j.promemoria; // se intanto ha modificato qualcosa, vale la modifica
     } catch (x) { if (mine === seq) { fail = x.message; at = 0; } }
-    drawWeek(); drawCal(); drawLists();
+    drawWeek(); drawCal(); drawRems();
   }
-  drawWeek(); drawCal(); drawLists(); drawPush();
+  drawWeek(); drawCal(); drawRems(); drawPush();
+  return { load };
+}
+
+// ---------- Note, come su iPhone: titolo, testo, dalla più recente ----------
+let saveNote = null; // salva la nota aperta, se c'è
+function openNote(n, folder, done) {
+  const title = $("nTitle"), body = $("nBody"), err = $("nErr");
+  let id = n && n.id, timer = 0, last = n ? n.titolo + "\n" + n.corpo : "\n", chain = Promise.resolve(), gone = false;
+  title.value = n ? n.titolo : ""; body.value = n ? n.corpo : ""; err.textContent = "";
+  $("nDel").replaceChildren(...(n ? [askRemove("Elimina la nota", async () => {
+    gone = true; clearTimeout(timer); hide();
+    try { await chain; await dati("appunti_togli", { id }); } catch { /* si ricarica */ } done();
+  }, "Elimina")] : []));
+  const save = () => {
+    clearTimeout(timer);
+    chain = chain.then(async () => {
+      const now = title.value.trim() + "\n" + body.value.trim();
+      if (gone || now === last || (!title.value.trim() && !body.value.trim())) return;
+      try { const j = await dati("appunti_salva", { ...(id ? { id } : { cartella: folder }), titolo: title.value, corpo: body.value }); id = j.voce.id; last = now; err.textContent = ""; }
+      catch (x) { err.textContent = "Non salvata: " + x.message; throw x; }
+    }).catch((x) => { chain = Promise.resolve(); throw x; });
+    return chain;
+  };
+  function hide() { $("ned").hidden = true; saveNote = null; title.oninput = body.oninput = null; $("nForm").onsubmit = null; }
+  title.oninput = body.oninput = () => { clearTimeout(timer); timer = setTimeout(() => save().catch(() => {}), 900); };
+  title.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); body.focus(); } };
+  // Si chiude solo se il testo è al sicuro sul server.
+  $("nForm").onsubmit = async (e) => { e.preventDefault(); $("nDone").disabled = true; try { await save(); hide(); done(); } catch { /* il messaggio resta sullo schermo */ } $("nDone").disabled = false; };
+  saveNote = () => save().catch(() => {});
+  $("ned").hidden = false;
+  if (n) { title.blur(); body.scrollTop = 0; } else title.focus();
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && saveNote) saveNote(); });
+
+function notesBox(root, folder, heading) {
+  let at = 0, busy = 0, list = null, fail = "";
+  const find = el("input", { class: "find", type: "search", placeholder: "Cerca nelle note", "aria-label": "Cerca nelle note", hidden: true, on: { input: () => draw() } }), box = el("div", { style: "display:contents" });
+  root.append(section(heading, linkBtn("Nuova", () => openNote(null, folder, () => load(true)))), find, box);
+  const group = (d) => {
+    const days = Math.round((midnight(new Date()) - midnight(d)) / 86400000);
+    if (days <= 0) return "Oggi";
+    if (days === 1) return "Ieri";
+    if (days <= 7) return "Ultimi 7 giorni";
+    if (days <= 30) return "Ultimi 30 giorni";
+    return cap(d.toLocaleDateString("it-IT", { month: "long", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }));
+  };
+  function draw() {
+    if (!list) { box.replaceChildren(el("div", { class: "cd" }, note(fail || "Carico…", fail && linkBtn("Riprova", () => load(true))))); return; }
+    find.hidden = list.length < 7;
+    const q = find.hidden ? "" : find.value.trim().toLowerCase(), some = q ? list.filter((n) => n.testo.toLowerCase().includes(q)) : list, groups = new Map();
+    for (const n of some) { const g = group(new Date(n.data)); groups.set(g, [...(groups.get(g) || []), n]); }
+    box.replaceChildren(...(some.length ? [...groups].flatMap(([name, l]) => [el("p", { class: "gday" }, name), el("div", { class: "cd" }, ...l.map((n) => {
+      const d = new Date(n.data), old = midnight(new Date()) - midnight(d) > 0;
+      return el("button", { class: "nrow", type: "button", on: { click: () => openNote(n, folder, () => load(true)) } }, el("b", {}, n.titolo), el("span", {}, `${old ? d.toLocaleDateString("it-IT", { day: "numeric", month: "short" }) : hhmm(d)}  ${n.corpo.replace(/\s+/g, " ").slice(0, 120) || "Nessun altro testo"}`));
+    }))]) : [el("div", { class: "cd" }, note(q ? "Nessuna nota trovata." : "Nessuna nota."))]));
+  }
+  async function load(force) {
+    if (!cfg.token || (!force && Date.now() - at < 30000)) return;
+    at = Date.now();
+    const mine = ++busy;
+    try { const j = await dati("appunti", { cartella: folder }); if (mine === busy) { list = j.appunti; fail = ""; } }
+    catch (x) { if (mine === busy) { fail = x.message; at = 0; } }
+    draw();
+  }
+  draw();
   return { load };
 }
 
@@ -1498,8 +1754,7 @@ function pageOggi(root) {
 function mailBox(root, asSection) {
   let at = 0, busy = 0;
   const box = el("div", { class: "cd" }, note("Carico…")), again = linkBtn("Aggiorna", () => load(true));
-  root.append(asSection ? section("Mail importanti", again) : el("div", { class: "top" }, el("h2", {}, "Mail importanti"), again),
-    asSection ? "" : el("p", { class: "sub" }, "Non lette, ultime due settimane. Ne tocchi una per chiedere a Jarvis di cosa parla."), box);
+  root.append(asSection ? section("Mail importanti", again) : el("div", { class: "top" }, el("h2", {}, "Mail importanti"), again), box);
   async function load(force) {
     if (!cfg.token || (!force && Date.now() - at < 120000)) return;
     at = Date.now();
@@ -1616,10 +1871,14 @@ function chartFrame(src, name, full) {
 }
 let bigFrom = null;
 function closeBig() { $("big").hidden = true; $("big").querySelector("iframe")?.remove(); if (bigFrom) bigFrom.focus({ preventScroll: true }); bigFrom = null; }
-function openBig(src, name, from) {
+// all = le fonti possibili (Gettex, borsa d'origine); at = quella mostrata.
+function openBig(all, at, name, from) {
   closeBig();
   bigFrom = from;
+  const src = all[at];
   $("bigName").textContent = name;
+  $("bigSwap").hidden = all.length < 2;
+  if (all.length > 1) { $("bigSwap").textContent = all[1 - at].go || all[1 - at].name; $("bigSwap").onclick = () => openBig(all, 1 - at, name, from); }
   $("big").append(chartFrame(src, name, true));
   $("big").hidden = false;
   $("bigClose").focus({ preventScroll: true });
@@ -1629,43 +1888,33 @@ $("bigClose").addEventListener("click", closeBig);
 // Riquadro del grafico: si apre sulla media pesata di tutti i titoli; dal menu o dall'elenco se ne può guardare uno solo.
 const ALL = "*";
 function chartBox(allName, onPick) {
-  let list = null, equal = false, pick = ALL, other = false, shown = "", visible = false, turn = 0, away = 0, src = null;
+  let list = null, pick = ALL, shown = "", visible = false, turn = 0, away = 0, all = [];
   const names = el("select", { "aria-label": "Cosa mostra il grafico", on: { change: () => choose(names.value) } });
-  const hole = el("div", { style: "height:100%" }), zoom = el("button", { class: "zoom", type: "button", on: { click: () => src && openBig(src, label(), zoom) } });
-  const info = el("p", { class: "foot" }), swap = linkBtn("", () => { other = !other; draw(); }), weigh = linkBtn("", () => prefill("Nel mio portafoglio ho ", true));
-  const frame = el("div", { class: "frame" }, hole, zoom);
-  const root = el("div", { class: "chart", hidden: true }, section("Grafico", names), frame, el("div", { class: "under" }, info, el("div", { class: "tools" }, weigh, swap)));
+  const hole = el("div", { style: "height:100%" }), zoom = el("button", { class: "zoom", type: "button", on: { click: () => all[0] && openBig(all, 0, label(), zoom) } });
+  const info = el("p", { class: "foot", hidden: true }), frame = el("div", { class: "frame" }, hole, zoom);
+  const root = el("div", { class: "chart", hidden: true }, section("Grafico", names), frame, info);
   const title = () => (list || []).find((t) => t.simbolo === pick);
   const label = () => (pick === ALL ? allName : title().nome);
-  const empty = (what) => { shown = ""; src = null; zoom.hidden = true; hole.replaceChildren(...(what ? [note(what)] : [])); };
-  const credit = () => ["Grafico di ", el("a", { href: "https://it.tradingview.com/" + (src.basket ? "" : `symbols/${encodeURIComponent(src.code.replace(":", "-"))}/`), target: "_blank", rel: "noopener" }, "TradingView"), "."];
+  const empty = (what) => { shown = ""; all = []; zoom.hidden = true; hole.replaceChildren(...(what ? [note(what)] : [])); };
   async function draw() {
     if (!list || !list.length || !visible) return;
     const mine = ++turn, whole = pick === ALL;
     if (!shown) empty("Carico il grafico…");
-    const all = whole ? await basketSources(list) : await chartSources(title().simbolo);
+    const got = whole ? await basketSources(list) : await chartSources(title().simbolo);
     if (mine !== turn || !visible) return;
-    const at = other && all[1] ? 1 : 0;
-    swap.hidden = all.length < 2;
-    if (all.length > 1) swap.textContent = all[1 - at].go || "Passa a " + all[1 - at].name;
-    weigh.hidden = !whole;
-    weigh.textContent = equal ? "Dia un peso ai titoli" : "Cambi i pesi";
-    if (!all.length) { info.textContent = ""; empty(whole ? "Mancano i prezzi per fare la media. Prema «Aggiorna»." : "Per questo titolo TradingView non dà un grafico gratuito."); return; }
-    src = all[at];
-    // Titoli che non entrano: senza peso (l'utente non ha detto quanto ci ha messo) oppure senza grafico.
-    const none = whole ? list.filter((t) => !(t.quota > 0)).map((t) => t.nome) : [];
-    info.replaceChildren(...(whole ? [
-      equal ? "Media dei titoli: per ora pesano tutti uguale. Dica quanti euro ha su ciascuno. " : "Media pesata: più soldi ha su un titolo, più conta. 100 = quando ha dato i pesi. ",
-      "Un punto al giorno, l'ultimo si muove durante la giornata. ",
-      none.length ? `Senza peso, non contano: ${none.join(", ")}. ` : "", src.out.length ? `Non disponibili nel grafico: ${src.out.join(", ")}. ` : "",
-    ] : [src.when + " "]), ...credit());
+    if (!got.length) { info.hidden = true; empty(whole ? "Mancano i prezzi per fare la media. Prema «Aggiorna»." : "Per questo titolo TradingView non dà un grafico gratuito."); return; }
+    all = got;
+    // Si dice solo ciò che cambierebbe la lettura del grafico: i titoli rimasti fuori.
+    const left = whole ? [...list.filter((t) => !(t.quota > 0)).map((t) => t.nome), ...all[0].out] : [];
+    info.hidden = !left.length;
+    info.textContent = left.length ? "Fuori dal grafico: " + left.join(", ") : "";
     zoom.hidden = false;
     zoom.setAttribute("aria-label", `Ingrandisci il grafico: ${label()}`);
     // Si ricarica solo se cambia davvero: a ogni aggiornamento dei prezzi il grafico resta dov'è.
-    if (shown !== src.code) { shown = src.code; hole.replaceChildren(chartFrame(src, label(), false)); }
+    if (shown !== all[0].code) { shown = all[0].code; hole.replaceChildren(chartFrame(all[0], label(), false)); }
   }
   function choose(symbol) {
-    if (symbol !== pick) { pick = symbol; other = false; shown = ""; }
+    if (symbol !== pick) { pick = symbol; shown = ""; }
     names.value = pick;
     onPick();
     draw();
@@ -1680,11 +1929,11 @@ function chartBox(allName, onPick) {
     root,
     is: (symbol) => symbol === pick,
     choose(symbol) { choose(symbol === pick ? ALL : symbol); root.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); },
-    show(titles, same) {
-      list = titles; equal = same;
+    show(titles) {
+      list = titles;
       root.hidden = !list.length;
       if (!list.length) { empty(); return; }
-      if (pick !== ALL && !title()) { pick = ALL; other = false; shown = ""; }
+      if (pick !== ALL && !title()) { pick = ALL; shown = ""; }
       names.replaceChildren(el("option", { value: ALL }, allName), ...list.map((t) => el("option", { value: t.simbolo }, t.nome)));
       names.value = pick;
       draw();
@@ -1711,23 +1960,25 @@ function searchDue(titles, left, usa) {
   return Date.now() - oldest > Math.max(1, 10 / perDay) * 3600000;
 }
 
-// Riquadro dei titoli. what: "tutti" (pagina di Jarvis e Investimenti) oppure "crypto" (con le notizie).
-function borsaBox(root, heading, what, full) {
+// Valore, grafico ed elenco di tutti i titoli, crypto comprese. between = ciò che sta tra il grafico e l'elenco; full = pagina dell'agente, elenco sempre aperto.
+function borsaBox(root, heading, full, between) {
   let at = 0, busy = 0, data = null, fail = "", editing = false, usa = true;
-  const head = el("div"), box = el("div", { class: "cd" }), foot = el("p", { class: "foot" }), news = el("div", { class: "cd" });
-  const again = linkBtn("↻ Aggiorna", () => load(true, true)), change = linkBtn("Modifica", () => { editing = !editing; draw(); });
-  const chart = chartBox(what === "crypto" ? "Le mie crypto" : "Il mio portafoglio", () => draw());
-  root.append(el("div", { class: "top" }, el("h2", {}, heading), again), head, chart.root,
-    section(what === "crypto" ? "Le Sue crypto" : "I Suoi titoli", el("div", { class: "tools" }, full && change, linkBtn("Aggiungi", () => prefill(what === "crypto" ? "Segui questa crypto: " : "Aggiungi ai miei titoli: ", true)))), box);
-  if (what === "crypto") root.append(section("Notizie sui Suoi titoli"), news);
-  root.append(foot);
+  const head = el("div"), box = el("div", { class: "cd" }), count = el("i");
+  const again = linkBtn("↻ Aggiorna", () => load(true, true)), change = linkBtn("Modifica", () => { editing = !editing; draw(); }), plus = linkBtn("Aggiungi", () => prefill("Aggiungi ai miei titoli: ", true));
+  const chart = chartBox("Il mio portafoglio", () => draw());
+  const fold = el("details", { class: "fold", open: store.get("fold", false), on: { toggle: () => store.set("fold", fold.open) } }, el("summary", {}, "Le mie azioni", count), box);
+  root.append(el("div", { class: "top" }, el("h2", {}, heading), again), head, chart.root);
+  if (between) between();
+  if (full) root.append(section("I miei titoli", el("div", { class: "tools" }, change, plus)), box); else root.append(fold);
   function draw() {
-    if (!data) { box.replaceChildren(fail ? note(fail, linkBtn("Riprova", () => load(true))) : note("Carico…")); news.replaceChildren(note(fail || "Carico…")); return; }
-    const list = data.titoli.filter((t) => what === "tutti" || t.tipo === "crypto");
-    head.replaceChildren(...(what === "tutti" && data.totale_eur !== null ? [
+    if (!data) { box.replaceChildren(fail ? note(fail, linkBtn("Riprova", () => load(true))) : note("Carico…")); return; }
+    const list = data.titoli;
+    head.replaceChildren(...(data.totale_eur !== null ? [
       el("p", { class: "big" }, money(data.totale_eur)),
       el("p", { class: "today " + tone(data.oggi_eur) }, `${signed(data.oggi_eur, money)} oggi (${percent(data.oggi_pct ?? 0)})`),
-      data.esclusi_dal_totale.length ? el("p", { class: "foot" }, "Senza prezzo, esclusi dal totale: " + data.esclusi_dal_totale.join(", ")) : ""] : []));
+      data.esclusi_dal_totale.length ? el("p", { class: "foot" }, "Fuori dal totale: " + data.esclusi_dal_totale.join(", ")) : ""] : []));
+    head.hidden = !head.childElementCount;
+    count.textContent = list.length ? String(list.length) : "";
     change.hidden = !list.length;
     change.textContent = editing ? "Fine" : "Modifica";
     box.replaceChildren(...(list.length ? list.map((t) => el("div", { class: editing ? "r" : "r sel" },
@@ -1738,14 +1989,9 @@ function borsaBox(root, heading, what, full) {
       el("div", { class: "val" }, t.valore_eur !== null ? money(t.valore_eur) : t.prezzo !== null ? money(t.prezzo, t.valuta) : "—",
         t.variazione_pct !== null && el("small", { class: tone(t.variazione_pct) }, percent(t.variazione_pct))),
       editing && askRemove("Togli " + t.nome, async () => { data.titoli = data.titoli.filter((x) => x !== t); draw(); try { await dati("borsa_togli", { id: t.id }); } catch { /* si ricarica sotto */ } load(true); }),
-    )) : [note(what === "crypto" ? "Nessuna crypto seguita." : "Nessun titolo. Prema «Aggiungi» e dica quali segue, anche a voce.")]));
-    news.replaceChildren(...(data.notizie.length ? data.notizie.map((n) => el("a", { class: "r news", href: n.link, target: "_blank", rel: "noopener" },
-      el("div", { class: "t" }, n.titolo, el("small", {}, [n.titolo_di_borsa, n.fonte, n.data].filter(Boolean).join(" · "))))) : [note("Nessuna notizia salvata.", linkBtn("Chieda a Borsa", () => toAgent("borsa", "Quali notizie contano oggi per i mercati e le crypto?")))]));
-    const shownTitles = data.titoli.filter((t) => what === "tutti" || t.tipo === "crypto"), times = shownTitles.map((t) => t.aggiornato).filter(Boolean).sort();
-    const old = times[0] && new Date(times[0]), last = times.length && new Date(times[times.length - 1]);
-    const when = (d) => `${dayName(d)} alle ${hhmm(d)}`;
-    foot.textContent = [old && (last - old < 120000 ? `Prezzi letti ${when(last)}` : `Prezzi letti tra ${when(old)} e ${when(last)}`), data.titoli.some((t) => t.tipo === "crypto") && "crypto: dati CoinGecko, ultime 24 ore",
-      data.ricerche_rimaste !== null && `ricerche rimaste questo mese: ${data.ricerche_rimaste}`].filter(Boolean).join(" · ");
+    )) : [note("Nessun titolo. Dica a Jarvis quali segue, anche a voce.")]),
+    // Nella tendina i comandi stanno in fondo all'elenco.
+    ...(full ? [] : [el("div", { class: "tools" }, plus, list.length ? linkBtn("Cambia i pesi", () => prefill("Nel mio portafoglio ho ", true)) : "")]));
   }
   async function load(force, fresh) {
     if (!cfg.token || (!force && Date.now() - at < 5000)) return;
@@ -1755,7 +2001,7 @@ function borsaBox(root, heading, what, full) {
     const read = async (search) => {
       try { const j = await dati("borsa", { aggiorna: search }); if (mine === busy) { data = j; fail = ""; } }
       catch (x) { if (mine === busy) { fail = x.message; at = 0; } }
-      if (mine === busy) { show(); draw(); }
+      if (mine === busy) { if (data) chart.show(data.titoli); draw(); }
     };
     if (!data || force) await read(false); // subito l'ultimo prezzo salvato, poi quelli nuovi
     const live = data && data.titoli.length ? await freshPrices() : null;
@@ -1766,80 +2012,252 @@ function borsaBox(root, heading, what, full) {
     if (mine !== busy) return;
     again.textContent = "↻ Aggiorna";
   }
-  function show() {
-    if (data) chart.show(data.titoli.filter((t) => what === "tutti" || t.tipo === "crypto"), !!data.pesi_uguali);
-  }
   draw();
   return { load };
 }
 function pageBorsaMail(root) {
-  const a = borsaBox(root, "Borsa", "tutti", false), b = mailBox(root, true);
+  let b;
+  const a = borsaBox(root, "Borsa", false, () => { b = mailBox(root, true); });
   return { load(force) { a.load(force); b.load(force); } };
 }
 
-// ---------- Viaggi ----------
-const span = (a, b) => (a ? [a, b].filter(Boolean).map((d) => fromYmd(d).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: fromYmd(d).getFullYear() === new Date().getFullYear() ? undefined : "numeric" })).join(" – ") : "");
-// Elenco semplice con caricamento, errore e lista vuota.
-function listPage(root, title, action, op, key, empty, row, footer) {
-  let at = 0, busy = 0;
-  const box = el("div", { class: "cd" }, note("Carico…")), foot = el("p", { class: "foot" });
-  root.append(el("div", { class: "top" }, el("h2", {}, title), action), box, foot);
+// ---------- Date, itinerari e prezzi seguiti ----------
+// "21 – 24 gen", "28 gen – 2 feb"; l'anno solo per le date lontane.
+const span = (a, b) => {
+  if (!a) return "";
+  const x = fromYmd(a), y = b ? fromYmd(b) : null, far = Math.abs(x - Date.now()) > 300 * 86400000;
+  const f = (d, last) => d.toLocaleDateString("it-IT", { day: "numeric", ...(last || !y || d.getMonth() !== y.getMonth() ? { month: "short" } : {}), ...(far && last ? { year: "numeric" } : {}) });
+  return y ? `${f(x)} – ${f(y, true)}` : f(x, true);
+};
+const tripRow = (v, reload) => {
+  const body = el("div", { class: "body" });
+  body.innerHTML = render(v.dettagli || "Nessun dettaglio."); // render() rende sicuro il testo
+  body.append(el("div", { class: "tools" }, linkBtn("Modifica con Viaggi", () => prefill(`Modifica il viaggio «${v.titolo}»: `)),
+    askRemove("Togli " + v.titolo, async () => { try { await dati("viaggi_togli", { id: v.id }); } catch { /* si ricarica */ } reload(); })));
+  return el("details", { class: "trip" }, el("summary", {}, el("div", { class: "t" }, v.titolo, v.dal && el("small", {}, span(v.dal, v.al)))), body);
+};
+const watchRow = (w, reload) => {
+  const diff = w.prezzo_eur !== null && w.primo_prezzo_eur !== null ? w.prezzo_eur - w.primo_prezzo_eur : 0;
+  const err = el("small", { class: "dn" });
+  const check = linkBtn("Controlla ora", async () => {
+    check.disabled = true; check.textContent = "Controllo…";
+    try { await dati("prezzi_controlla", { id: w.id }); reload(); }
+    catch (x) { err.textContent = x.message; check.disabled = false; check.textContent = "Controlla ora"; }
+  });
+  return el("div", { class: "r" }, el("div", { class: "t" }, w.nome, el("small", {}, [span(w.dal, w.al), w.livello].filter(Boolean).join(" · ")),
+    el("div", { class: "tools" }, w.passato ? el("small", {}, "Data passata") : check, w.link && !w.passato && out("Apri", w.link),
+      askRemove("Togli " + w.nome, async () => { try { await dati("prezzi_togli", { id: w.id }); } catch { /* si ricarica */ } reload(); })), err),
+    el("div", { class: "val" }, w.prezzo_eur !== null ? money(w.prezzo_eur) : "—",
+      // Qui il prezzo che scende è la buona notizia: verde se scende.
+      diff !== 0 && el("small", { class: diff < 0 ? "up" : "dn" }, signed(diff, money))));
+};
+
+// ---------- Proposte già pronte: notizie, titoli da approfondire, voli e hotel a poco prezzo ----------
+const IDEAS_API = API.replace(/telegram-webhook\/voce$/, "idee");
+async function idee(op, extra) {
+  let r;
+  try { r = await fetch(IDEAS_API, { method: "POST", headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" }, body: JSON.stringify({ op, ...extra }) }); }
+  catch { throw new Error("Non riesco a raggiungere Jarvis. Controlli la connessione."); }
+  if (r.status === 401) { showSetup(); throw new Error("Codice non valido."); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j) throw new Error("Jarvis non risponde. Riprovi tra poco.");
+  return j;
+}
+// Riquadro che mostra subito l'ultima versione salvata e poi, se è vecchia, quella nuova.
+function ideaBox(op, rows, empty, extra = () => ({})) {
+  let at = 0, busy = 0, data = null;
+  const box = el("div", { class: "cd" }, note("Carico…")), again = linkBtn("Aggiorna", () => load(true, true));
+  function draw(fail) {
+    const list = data && data.letto ? rows(data) : [];
+    box.replaceChildren(...(fail && list.length ? [note(fail)] : []), ...(list.length ? list : [note(fail || empty, linkBtn("Riprova", () => load(true, true)))]));
+  }
+  async function load(force, ask) {
+    if (!cfg.token || (!ask && data && Date.now() - at < 300000)) return;
+    at = Date.now();
+    const mine = ++busy;
+    let fail = "";
+    again.disabled = true; again.textContent = "Aggiorno…";
+    try {
+      const s = ask ? null : await idee(op, { ...extra(), salvato: true });
+      if (mine !== busy) return;
+      if (s && s.letto) { data = s; draw(); }
+      if (!s || s.da_rifare) {
+        if (!data) box.replaceChildren(note("Cerco…"));
+        const j = await idee(op, { ...extra(), ...(ask ? { aggiorna: true } : {}) });
+        if (mine !== busy) return;
+        if (j.letto) data = j;
+        if (j.avviso && (ask || !j.letto)) fail = cap(j.avviso) + ".";
+      }
+    } catch (x) { if (mine !== busy) return; fail = x.message; at = 0; }
+    draw(fail);
+    again.disabled = false; again.textContent = "Aggiorna";
+  }
+  return { box, again, load, get data() { return data; }, reset() { data = null; at = 0; box.replaceChildren(note("Carico…")); } };
+}
+const newsRow = (n) => el("a", { class: "r news", href: n.link, target: "_blank", rel: "noopener" }, el("div", { class: "t" }, n.titolo,
+  el("small", {}, [n.titolo_di_borsa, n.fonte, dayName(new Date(n.data)) === "oggi" ? hhmm(new Date(n.data)) : dayName(new Date(n.data))].filter(Boolean).join(" · "))));
+
+// Borsa, a sinistra: notizie, titoli da approfondire, note sul mercato.
+function pageMarket(root) {
+  const news = ideaBox("notizie", (d) => [...d.miei.slice(0, 6).map(newsRow), ...d.mercato.map(newsRow)], "Nessuna notizia.");
+  const picks = ideaBox("rilievo", (d) => d.titoli.map((t) => el("details", { class: "trip" }, el("summary", {}, el("div", { class: "t" }, t.nome, el("small", {}, t.motivo))),
+    el("div", { class: "body" }, t.a_favore && el("p", { class: "pro" }, t.a_favore), el("p", { class: "con" }, t.contro), ...t.notizie.map(newsLink),
+      el("div", { class: "tools" }, linkBtn("Analizza con Borsa", () => toAgent("borsa", `Analizza ${t.nome}: andamento, conti, valutazione e rischi`)))))), "Nessun titolo per ora.");
+  root.append(el("div", { class: "top" }, el("h2", {}, "Mercato")), section("Notizie", news.again), news.box, section("Titoli da approfondire", picks.again), picks.box);
+  const notes = notesBox(root, "borsa", "Le mie note");
+  return { load(force) { news.load(force); picks.load(force); notes.load(force); } };
+}
+const newsLink = (n) => el("a", { class: "go", href: n.link, target: "_blank", rel: "noopener", style: "display:flex" }, `${n.titolo} (${n.fonte})`);
+
+// ---------- Viaggi: voli a sinistra, hotel a destra ----------
+const AIRPORTS = new Map(`FLR Firenze,PSA Pisa,BLQ Bologna,FCO Roma Fiumicino,CIA Roma Ciampino,MXP Milano Malpensa,LIN Milano Linate,BGY Milano Bergamo,VCE Venezia,TSF Treviso,VRN Verona,TRN Torino,GOA Genova,NAP Napoli,BRI Bari,BDS Brindisi,SUF Lamezia Terme,REG Reggio Calabria,CTA Catania,PMO Palermo,TPS Trapani,CAG Cagliari,OLB Olbia,AHO Alghero,AOI Ancona,PSR Pescara,PEG Perugia,RMI Rimini,TRS Trieste,LMP Lampedusa,PNL Pantelleria,
+CDG Parigi Charles de Gaulle,ORY Parigi Orly,BVA Parigi Beauvais,NCE Nizza,MRS Marsiglia,LYS Lione,TLS Tolosa,BOD Bordeaux,NTE Nantes,LHR Londra Heathrow,LGW Londra Gatwick,STN Londra Stansted,LTN Londra Luton,LCY Londra City,MAN Manchester,EDI Edimburgo,GLA Glasgow,BRS Bristol,BHX Birmingham,LPL Liverpool,DUB Dublino,ORK Cork,BCN Barcellona,GRO Girona,MAD Madrid,VLC Valencia,SVQ Siviglia,AGP Malaga,BIO Bilbao,ALC Alicante,PMI Palma di Maiorca,IBZ Ibiza,MAH Minorca,TFS Tenerife Sud,LPA Gran Canaria,ACE Lanzarote,FUE Fuerteventura,SCQ Santiago di Compostela,LIS Lisbona,OPO Porto,FAO Faro,FNC Madeira,
+AMS Amsterdam,EIN Eindhoven,BRU Bruxelles,CRL Bruxelles Charleroi,LUX Lussemburgo,FRA Francoforte,MUC Monaco di Baviera,BER Berlino,HAM Amburgo,CGN Colonia,DUS Düsseldorf,STR Stoccarda,NUE Norimberga,ZRH Zurigo,GVA Ginevra,BSL Basilea,VIE Vienna,SZG Salisburgo,INN Innsbruck,PRG Praga,BUD Budapest,WAW Varsavia,WMI Varsavia Modlin,KRK Cracovia,GDN Danzica,WRO Breslavia,KTW Katowice,OTP Bucarest,CLJ Cluj,SOF Sofia,BEG Belgrado,ZAG Zagabria,SPU Spalato,DBV Dubrovnik,ZAD Zara,LJU Lubiana,TIA Tirana,SKP Skopje,TGD Podgorica,TIV Tivat,SJJ Sarajevo,ATH Atene,SKG Salonicco,HER Creta Heraklion,CHQ Creta Chania,RHO Rodi,JTR Santorini,JMK Mykonos,CFU Corfù,ZTH Zante,KGS Kos,EFL Cefalonia,LCA Cipro Larnaca,PFO Cipro Pafo,MLA Malta,
+CPH Copenaghen,ARN Stoccolma,GOT Göteborg,OSL Oslo,BGO Bergen,TOS Tromsø,HEL Helsinki,RVN Rovaniemi,KEF Reykjavik,TLL Tallinn,RIX Riga,VNO Vilnius,IST Istanbul,SAW Istanbul Sabiha,AYT Adalia,ESB Ankara,TLV Tel Aviv,AMM Amman,RAK Marrakech,CMN Casablanca,FEZ Fès,TUN Tunisi,DJE Djerba,CAI Il Cairo,HRG Hurghada,SSH Sharm el-Sheikh,DXB Dubai,AUH Abu Dhabi,DOH Doha,JFK New York JFK,EWR New York Newark,BOS Boston,MIA Miami,LAX Los Angeles,SFO San Francisco,ORD Chicago,IAD Washington,LAS Las Vegas,YYZ Toronto,YUL Montréal,CUN Cancún,MEX Città del Messico,HAV L'Avana,PUJ Punta Cana,GRU San Paolo,GIG Rio de Janeiro,EZE Buenos Aires,LIM Lima,BOG Bogotà,
+NRT Tokyo Narita,HND Tokyo Haneda,KIX Osaka,ICN Seul,PEK Pechino,PVG Shanghai,HKG Hong Kong,TPE Taipei,BKK Bangkok,HKT Phuket,SIN Singapore,KUL Kuala Lumpur,DPS Bali,HAN Hanoi,SGN Ho Chi Minh,DEL Delhi,BOM Mumbai,CMB Colombo,MLE Maldive,ZNZ Zanzibar,NBO Nairobi,CPT Città del Capo,MRU Mauritius,SYD Sydney,MEL Melbourne`.split(/,\s*/).map((x) => [x.slice(0, 3), x.slice(4)]));
+const place = (code) => AIRPORTS.get(code) || code;
+const flat = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+/** "Pisa (PSA)", "psa" o "pisa" → PSA; null se non si capisce. */
+function airportCode(v) {
+  const t = v.trim(), m = t.match(/\(([A-Za-z]{3})\)\s*$/) || t.match(/^([A-Za-z]{3})$/);
+  if (m) return m[1].toUpperCase();
+  const q = flat(t);
+  return q ? [...AIRPORTS].find(([, n]) => flat(n) === q)?.[0] || [...AIRPORTS].find(([, n]) => flat(n).startsWith(q))?.[0] || null : null;
+}
+document.body.append(el("datalist", { id: "aeroporti" }, ...[...AIRPORTS].map(([c, n]) => el("option", { value: `${n} (${c})` }))));
+const out = (label, url) => (url ? el("a", { class: "go", href: url, target: "_blank", rel: "noopener" }, label) : null);
+const stops = (n) => (n ? (n === 1 ? "1 scalo" : n + " scali") : "diretto");
+const less = (n) => `${n}% in meno`;
+const BASES = { toscana: "Firenze, Pisa e Bologna", roma: "Roma", milano: "Milano", venezia: "Venezia e Treviso", torino: "Torino", napoli: "Napoli", bari: "Bari e Brindisi", sicilia: "Palermo e Catania", sardegna: "Cagliari e Olbia" };
+
+// Elenco delle ricerche già fatte (dalla pagina, dall'agente o da Jarvis), con i link.
+function searchList(tipo, body, title) {
+  let at = 0, busy = 0, list = null, fail = "";
+  const box = el("div", { class: "cd" }), open = new Set();
+  function draw() {
+    if (!list) { box.replaceChildren(note(fail || "Carico…", fail && linkBtn("Riprova", () => load(true)))); return; }
+    box.replaceChildren(...(list.length ? list.map((s) => {
+      const diff = s.prezzo_eur !== null && s.prezzo_prima_eur !== null ? s.prezzo_eur - s.prezzo_prima_eur : 0, { nome, sotto } = title(s);
+      const d = el("details", { class: "trip", on: { toggle: () => { if (d.open) open.add(s.id); else open.delete(s.id); } } }, el("summary", {}, el("div", { class: "t" }, nome, el("small", {}, sotto)),
+        el("div", { class: "val" }, s.prezzo_eur !== null ? money(s.prezzo_eur) : "—", diff !== 0 && el("small", { class: diff < 0 ? "up" : "dn" }, signed(diff, money)))),
+        el("div", { class: "body" }, ...body(s).filter(Boolean), el("div", { class: "tools" }, linkBtn("Cerca di nuovo", (e) => again(s, e.target)),
+          askRemove("Togli la ricerca", async () => { list = list.filter((x) => x !== s); draw(); try { await dati("ricerche_togli", { id: s.id }); } catch { load(true); } }))));
+      d.open = open.has(s.id);
+      return d;
+    }) : [note("Ancora nessuna ricerca.")]));
+  }
+  async function run(richiesta) {
+    const j = await dati(tipo === "volo" ? "cerca_voli" : "cerca_hotel", { richiesta });
+    busy++; list = j.ricerche; fail = "";
+    if (j.trovato && list.length) { open.clear(); open.add(list[0].id); }
+    draw();
+    if (!j.trovato) throw new Error(j.nota || "Non ho trovato nulla per queste date.");
+  }
+  async function again(s, b) {
+    b.disabled = true; b.textContent = "Cerco…";
+    try { await run(s.richiesta); } catch (x) { b.disabled = false; b.textContent = "Cerca di nuovo"; b.after(el("small", { class: "dn" }, x.message)); }
+  }
   async function load(force) {
     if (!cfg.token || (!force && Date.now() - at < 30000)) return;
     at = Date.now();
     const mine = ++busy;
-    try {
-      const j = await dati(op);
-      if (mine !== busy) return;
-      const list = j[key];
-      box.replaceChildren(...(list.length ? list.map((x) => row(x, () => load(true))) : [note(empty)]));
-      foot.textContent = footer ? footer(j) : "";
-    } catch (x) { if (mine === busy) { at = 0; box.replaceChildren(note(x.message, linkBtn("Riprova", () => load(true)))); } }
+    try { const j = await dati("ricerche", { tipo }); if (mine === busy) { list = j.ricerche; fail = ""; } }
+    catch (x) { if (mine === busy) { fail = x.message; at = 0; } }
+    if (mine === busy) draw();
+  }
+  draw();
+  return { box, run, load };
+}
+// Modulo di ricerca: niente modello, chiede direttamente a Google Voli o Google Hotels.
+function searchForm(fields, read, run) {
+  const err = el("p", { class: "ferr", role: "alert" }), ok = el("button", { class: "btn main", type: "submit" }, "Cerca");
+  return el("form", { class: "add", autocomplete: "off", on: { submit: async (e) => {
+    e.preventDefault();
+    err.textContent = "";
+    ok.disabled = true; ok.textContent = "Cerco…";
+    try { await run(read()); } catch (x) { err.textContent = x.message; }
+    ok.disabled = false; ok.textContent = "Cerca";
+  } } }, ...fields, err, el("div", { class: "row" }, ok));
+}
+const soon = (n) => ymd(midnight(new Date(), n));
+const day2 = (label, days, need) => { const i = el("input", { type: "date", min: soon(0), required: need, "aria-label": label }); if (days) i.value = soon(days); return i; };
+const lab = (text, input) => el("label", {}, text, input);
+const people = () => el("input", { type: "number", min: 1, max: 9, value: "1", inputMode: "numeric", "aria-label": "Persone" });
+
+function pageFlights(root) {
+  const base = el("select", { class: "base", "aria-label": "Parto da", on: { change: () => { store.set("base", base.value); deals.reset(); deals.load(true); } } }, ...Object.entries(BASES).map(([k, n]) => el("option", { value: k }, n)));
+  base.value = BASES[store.get("base", "")] ? store.get("base", "") : "toscana";
+  const deals = ideaBox("voli", (d) => d.voli.map((v) => el("a", { class: "deal", href: v.link, target: "_blank", rel: "noopener" },
+    el("div", { class: "t" }, v.citta, el("small", {}, `${span(v.dal, v.al)} · ${v.compagnia} · ${stops(v.scali)}`)), el("div", { class: "val" }, money(v.prezzo_eur).replace(",00", ""), el("small", {}, less(v.meno_pct))))), "Nessuna occasione per ora.", () => ({ da: base.value }));
+  const legOf = (name, l) => l && el("p", { class: "leg" }, `${name}: ${l.partenza.slice(-5)} – ${l.arrivo.slice(-5)}`, el("small", {}, [l.compagnia, l.voli, l.durata, stops(l.scali)].filter(Boolean).join(" · ")));
+  const done = searchList("volo", (s) => {
+    const r = s.risultato, b = r.migliore, p = r.prezzo_rispetto_al_solito;
+    return [b && legOf("Andata", b.andata), b && legOf("Ritorno", b.ritorno), p && el("p", { class: "leg" }, el("small", {}, `Prezzo ${p.livello}${p.di_solito_eur ? ` (di solito ${p.di_solito_eur} €)` : ""}`)),
+      el("div", { class: "tools" }, out(b && b.prenota_su ? "Apri il volo su " + b.prenota_su : "Apri il volo", b ? b.link : s.link), b && r.link_tutti !== b.link && out("Tutti i voli", r.link_tutti)),
+      ...(r.alternative || []).slice(0, 3).map((a) => el("p", { class: "alt" }, `${a.prezzo_eur ? money(a.prezzo_eur) + " · " : ""}${a.andata.compagnia} ${a.andata.partenza.slice(-5)} – ${a.andata.arrivo.slice(-5)}, ${stops(a.andata.scali)}`))];
+  }, (s) => ({ nome: `${place(s.richiesta.origin)} → ${place(s.richiesta.destination)}`, sotto: [span(s.richiesta.depart, s.richiesta.return), s.richiesta.adults > 1 && s.richiesta.adults + " persone"].filter(Boolean).join(" · ") }));
+  const from = el("input", { type: "text", required: true, placeholder: "Città", "aria-label": "Da" }), to = from.cloneNode(); to.setAttribute("aria-label", "A");
+  for (const i of [from, to]) i.setAttribute("list", "aeroporti");
+  from.value = store.get("from", "Pisa (PSA)");
+  const go = day2("Andata", 0, true), back = day2("Ritorno"), n = people(), direct = el("input", { type: "checkbox" });
+  const form = searchForm([el("div", { class: "two" }, lab("Da", from), lab("A", to), lab("Andata", go), lab("Ritorno", back), lab("Persone", n), el("label", { class: "check" }, direct, " Solo diretti"))], () => {
+    const code = (i) => { const c = airportCode(i.value); if (!c) throw new Error(`Non trovo l'aeroporto «${i.value}». Scriva la sigla di tre lettere.`); return c; };
+    const r = { origin: code(from), destination: code(to), depart: go.value, ...(back.value ? { return: back.value } : {}), adults: Number(n.value) || 1, ...(direct.checked ? { direct: true } : {}) };
+    store.set("from", from.value);
+    return r;
+  }, done.run);
+  root.append(el("div", { class: "top" }, el("h2", {}, "Voli"), base), section("A poco prezzo", deals.again), deals.box, section("Cerca un volo"), form, section("Ricerche fatte"), done.box);
+  const watched = quietList(root, "Prezzi seguiti", "prezzi", "prezzi", watchRow);
+  return { load(force) { deals.load(force); done.load(force); watched.load(force); } };
+}
+function pageHotels(root) {
+  const deals = ideaBox("hotel", (d) => d.citta.flatMap((c) => [el("div", { class: "city" }, c.citta, el("small", {}, span(c.dal, c.al))), ...c.hotel.map((h) => el("a", { class: "deal", href: h.link, target: "_blank", rel: "noopener" },
+    el("div", { class: "t" }, h.nome, el("small", {}, `${h.voto.toLocaleString("it-IT")} su 5 · ${h.recensioni.toLocaleString("it-IT")} recensioni`)), el("div", { class: "val" }, money(h.notte_eur).replace(",00", ""), el("small", {}, less(h.meno_pct))))),
+  el("div", { class: "tools" }, out("Tutti su Booking", c.link_booking), out("Airbnb", c.link_airbnb))]), "Nessuna occasione per ora.", () => ({ da: BASES[store.get("base", "")] ? store.get("base", "") : "toscana" }));
+  const done = searchList("hotel", (s) => [...(s.risultato.hotel || []).map((h) => el("a", { class: "deal", href: h.link_booking || h.sito, target: "_blank", rel: "noopener" },
+    el("div", { class: "t" }, h.nome, el("small", {}, [h.voto && h.voto.replace(".", ",").replace("/5", " su 5"), h.recensioni && h.recensioni.toLocaleString("it-IT") + " recensioni", h.stelle && h.stelle + " stelle", h.gemma_nascosta && "gemma nascosta"].filter(Boolean).join(" · "))),
+    el("div", { class: "val" }, h.prezzo_notte_eur ? money(h.prezzo_notte_eur).replace(",00", "") : "—", h.prezzo_notte_eur && el("small", { style: "color:var(--dim)" }, "a notte")))),
+  el("div", { class: "tools" }, out("Tutti su Booking", s.risultato.link_booking || s.link), out("Airbnb", s.risultato.link_airbnb))],
+  (s) => ({ nome: s.richiesta.city, sotto: [span(s.richiesta.checkin, s.richiesta.checkout), s.richiesta.adults > 1 && s.richiesta.adults + " persone", s.richiesta.tipo === "appartamento" && "case"].filter(Boolean).join(" · ") }));
+  const city = el("input", { type: "text", required: true, placeholder: "Città o zona", "aria-label": "Dove" }), a = day2("Arrivo", 0, true), b = day2("Partenza", 0, true), n = people(), max = el("input", { type: "number", min: 10, step: 5, inputMode: "numeric", placeholder: "€", "aria-label": "Massimo a notte" });
+  const kind = el("select", { "aria-label": "Tipo" }, el("option", { value: "hotel" }, "Hotel"), el("option", { value: "appartamento" }, "Case e appartamenti"));
+  n.value = "2";
+  a.addEventListener("change", () => { if (a.value && (!b.value || b.value <= a.value)) b.value = ymd(midnight(fromYmd(a.value), 2)); });
+  const form = searchForm([lab("Dove", city), el("div", { class: "two" }, lab("Arrivo", a), lab("Partenza", b), lab("Persone", n), lab("Massimo a notte", max)), lab("Cosa", kind)],
+    () => ({ city: city.value.trim(), checkin: a.value, checkout: b.value, adults: Number(n.value) || 1, ...(max.value ? { max_price_per_night: Number(max.value) } : {}), ...(kind.value === "appartamento" ? { tipo: "appartamento" } : {}) }), done.run);
+  root.append(el("div", { class: "top" }, el("h2", {}, "Hotel")), section("A poco prezzo", deals.again), deals.box, section("Cerca un alloggio"), form, section("Ricerche fatte"), done.box);
+  const trips = quietList(root, "Itinerari", "viaggi", "viaggi", tripRow);
+  return { load(force) { deals.load(force); done.load(force); trips.load(force); } };
+}
+// Sezione che si vede solo se c'è qualcosa: itinerari salvati e prezzi seguiti con l'agente.
+function quietList(root, title, op, key, row) {
+  let at = 0;
+  const box = el("div", { class: "cd" }), wrap = el("div", { hidden: true, style: "display:grid;gap:12px" }, section(title), box);
+  root.append(wrap);
+  async function load(force) {
+    if (!cfg.token || (!force && Date.now() - at < 30000)) return;
+    at = Date.now();
+    try { const l = (await dati(op))[key]; wrap.hidden = !l.length; box.replaceChildren(...l.map((x) => row(x, () => load(true)))); } catch { at = 0; }
   }
   return { load };
 }
-const pageTrips = (root) => listPage(root, "Viaggi salvati", linkBtn("Nuovo", () => prefill("Organizzami un viaggio a ")), "viaggi", "viaggi",
-  "Nessun viaggio salvato. Organizzi un itinerario con l'agente e gli dica «salvalo».", (v, reload) => {
-    const body = el("div", { class: "body" });
-    body.innerHTML = render(v.dettagli || "Nessun dettaglio."); // render() rende sicuro il testo
-    body.append(el("div", { class: "tools" }, linkBtn("Modifica con Viaggi", () => prefill(`Modifica il viaggio «${v.titolo}»: `)),
-      askRemove("Togli " + v.titolo, async () => { try { await dati("viaggi_togli", { id: v.id }); } catch { /* si ricarica */ } reload(); })));
-    return el("details", { class: "trip" }, el("summary", {}, el("div", { class: "t" }, v.titolo, v.dal && el("small", {}, span(v.dal, v.al)))), body);
-  });
-const pagePrices = (root) => listPage(root, "Prezzi seguiti", linkBtn("Segui", () => prefill("Segui il prezzo del volo ", true)), "prezzi", "prezzi",
-  "Nessun prezzo seguito. Chieda all'agente di seguire un volo o un hotel.", (w, reload) => {
-    const diff = w.prezzo_eur !== null && w.primo_prezzo_eur !== null ? w.prezzo_eur - w.primo_prezzo_eur : 0;
-    const err = el("small", { class: "dn" });
-    const check = linkBtn("Controlla ora", async () => {
-      check.disabled = true; check.textContent = "Controllo…";
-      try { await dati("prezzi_controlla", { id: w.id }); reload(); }
-      catch (x) { err.textContent = x.message; check.disabled = false; check.textContent = "Controlla ora"; }
-    });
-    return el("div", { class: "r" }, el("div", { class: "t" }, w.nome,
-      el("small", {}, [span(w.dal, w.al), w.livello, diff !== 0 && `all'inizio ${money(w.primo_prezzo_eur)}`, w.controllato && `letto ${dayName(new Date(w.controllato))}`].filter(Boolean).join(" · ")),
-      el("div", { class: "tools" }, w.passato ? el("small", {}, "Data passata") : check, w.link && !w.passato && el("a", { class: "act", href: w.link, target: "_blank", rel: "noopener", style: "line-height:44px;text-decoration:none" }, "Apri"),
-        askRemove("Togli " + w.nome, async () => { try { await dati("prezzi_togli", { id: w.id }); } catch { /* si ricarica */ } reload(); })), err),
-      el("div", { class: "val" }, w.prezzo_eur !== null ? money(w.prezzo_eur) : "—",
-        // Qui il prezzo che scende è la buona notizia: verde se scende.
-        diff !== 0 && el("small", { class: diff < 0 ? "up" : "dn" }, `${signed(diff, money)}`)));
-  }, (j) => [j.ricerche_rimaste !== null && `Ogni controllo usa una ricerca: ne restano ${j.ricerche_rimaste} questo mese.`].filter(Boolean).join(""));
 
 const PAGES = {
   borsamail: { name: "Borsa e mail", mount: pageBorsaMail },
-  oggi: { name: "Calendario, da fare e appunti", mount: pageOggi },
+  oggi: { name: "Calendario, promemoria e note", mount: pageOggi },
   mail: { name: "Solo mail importanti", mount: pageMail },
-  investimenti: { mount: (root) => borsaBox(root, "Investimenti", "tutti", true) },
-  crypto: { mount: (root) => borsaBox(root, "Crypto e notizie", "crypto", true) },
-  itinerari: { mount: pageTrips },
-  prezzi: { mount: pagePrices },
+  mercato: { mount: pageMarket },
+  investimenti: { mount: (root) => borsaBox(root, "Investimenti", true) },
+  voli: { mount: pageFlights },
+  hotel: { mount: pageHotels },
 };
 const CHOICES = ["borsamail", "oggi", "mail"]; // pagine tra cui scegliere per Jarvis
 let agent = "jarvis";
 // left = a sinistra del cervello (sul telefono si apre scorrendo il dito verso destra); right = a destra.
 const chosen = () => ({ pageLeft: cfg.pageLeft || "oggi", pageRight: cfg.pageRight || "borsamail" });
 function pageFor(side) {
-  if (agent === "borsa") return side === "left" ? "crypto" : "investimenti";
-  if (agent === "viaggi") return side === "left" ? "prezzi" : "itinerari";
+  if (agent === "borsa") return side === "left" ? "mercato" : "investimenti";
+  if (agent === "viaggi") return side === "left" ? "voli" : "hotel";
   return side === "left" ? chosen().pageLeft : chosen().pageRight;
 }
 const live = {}, seen = { left: false, right: false };
@@ -1856,7 +2274,7 @@ function mountPages() {
 function refreshPages(force) { for (const side of ["left", "right"]) if (seen[side] && live[side]) live[side].load(force); }
 
 // ---------- Scorrere tra le pagine ----------
-const pager = $("pager"), wide = matchMedia("(min-width:1000px)");
+const pager = $("pager"), wide = matchMedia("(min-width:820px) and (min-height:480px)");
 let page = 1;
 function goTo(i, now) {
   if (wide.matches) return;
@@ -1898,7 +2316,7 @@ function setAgent(id) {
   $("text").placeholder = AGENTS[id].ask;
   $("orb").setAttribute("aria-label", "Parla con " + (id === "jarvis" ? "Jarvis" : "l'agente " + AGENTS[id].name));
   $("log").textContent = "";
-  for (const m of history) if (m.shown) add(m.who, m.text);
+  for (const m of history) if (m.shown) add(m.who, m.text, m.pics);
   net.shape(id);
   setState("idle");
   drawMenu();
@@ -1943,14 +2361,15 @@ $("form").addEventListener("submit", (e) => {
   e.preventDefault();
   unlock();
   const t = $("text").value.trim();
-  if (!t || state === "thinking") return;
+  if ((!t && !files.length) || state === "thinking" || reading) return;
   if (!cfg.token) { showSetup(); return; }
   $("text").value = "";
-  $("text").blur();
+  fit();
+  if (!keyboard.matches) $("text").blur();
   if (state === "speaking" || state === "listening") stopAll();
   const base = !!basePrefix && t.startsWith(basePrefix);
   basePrefix = "";
-  ask(t, false, base);
+  ask(t || (files.length > 1 ? "Guardi gli allegati" : "Guardi l'allegato"), false, base);
 });
 
 $("gear").addEventListener("click", () => {
@@ -2054,6 +2473,7 @@ $("reset").addEventListener("click", () => { cfg.token = ""; store.set("token", 
 // Sul Mac: barra spaziatrice per parlare o fermare, Esc per fermare.
 document.addEventListener("keydown", (e) => {
   if (!$("big").hidden) { if (e.key === "Escape") closeBig(); return; }
+  if (!$("ned").hidden) { if (e.key === "Escape") $("nForm").requestSubmit(); return; }
   if (e.key === "Escape" && !$("menu").hidden) { openMenu(false); $("agentBtn").focus(); return; }
   if (!$("setup").hidden || !$("settings").hidden || !$("menu").hidden) return;
   // Mentre scrive in un campo, o su un pulsante scelto da tastiera, la barra spaziatrice fa il suo lavoro normale.
@@ -2082,7 +2502,7 @@ async function checkUpdate() {
 checkUpdate();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkUpdate(); refreshPages(false); if (!push.busy) { push.said = ""; drawPush(); } } });
 // Calendario e quotazioni sempre aggiornati: mentre la pagina è aperta si rileggono ogni minuto.
-setInterval(() => { if (!document.hidden) for (const side of ["left", "right"]) if (seen[side] && live[side] && ["oggi", "borsamail", "investimenti", "crypto"].includes(live[side].id)) live[side].load(false); }, 60000);
+setInterval(() => { if (!document.hidden) for (const side of ["left", "right"]) if (seen[side] && live[side] && ["oggi", "borsamail", "investimenti", "mercato"].includes(live[side].id)) live[side].load(false); }, 60000);
 drawMenu();
 mountPages();
 setState("idle", SR ? LABELS.idle : "Tocchi il campo in basso e usi il microfono della tastiera");
