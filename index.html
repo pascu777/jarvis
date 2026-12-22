@@ -284,7 +284,7 @@ form.bar button{flex:none;width:46px;height:46px;padding:0;border:0;border-radiu
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -2064,11 +2064,13 @@ async function idee(op, extra) {
   return j;
 }
 // Riquadro che mostra subito l'ultima versione salvata e poi, se è vecchia, quella nuova.
-function ideaBox(op, rows, empty, extra = () => ({})) {
-  let at = 0, busy = 0, data = null;
+// most = quante voci si vedono; le altre compaiono solo se le chiede con «Mostra tutto».
+function ideaBox(op, rows, empty, extra = () => ({}), most = Infinity) {
+  let at = 0, busy = 0, data = null, whole = false;
   const box = el("div", { class: "cd" }, note("Carico…")), again = linkBtn("Aggiorna", () => load(true, true));
   function draw(fail) {
-    const list = data && data.letto ? rows(data) : [];
+    const all = data && data.letto ? rows(data) : [], list = whole ? all : all.slice(0, most);
+    if (all.length > most) list.push(el("div", { class: "tools" }, linkBtn(whole ? "Mostra meno" : "Mostra tutto", () => { whole = !whole; draw(); })));
     box.replaceChildren(...(fail && list.length ? [note(fail)] : []), ...(list.length ? list : [note(fail || empty, linkBtn("Riprova", () => load(true, true)))]));
   }
   async function load(force, ask) {
@@ -2097,12 +2099,17 @@ function ideaBox(op, rows, empty, extra = () => ({})) {
 const newsRow = (n) => el("a", { class: "r news", href: n.link, target: "_blank", rel: "noopener" }, el("div", { class: "t" }, n.titolo,
   el("small", {}, [n.titolo_di_borsa, n.fonte, dayName(new Date(n.data)) === "oggi" ? hhmm(new Date(n.data)) : dayName(new Date(n.data))].filter(Boolean).join(" · "))));
 
+const NEWS = 4;
 // Borsa, a sinistra: notizie, titoli da approfondire, note sul mercato.
 function pageMarket(root) {
-  const news = ideaBox("notizie", (d) => [...d.miei.slice(0, 6).map(newsRow), ...d.mercato.map(newsRow)], "Nessuna notizia.");
+  // Le prime quattro: due sui Suoi titoli e due dal mercato, o più di un tipo se l'altro manca.
+  const news = ideaBox("notizie", (d) => {
+    const m = d.miei, g = d.mercato, n = Math.min(m.length, Math.max(NEWS / 2, NEWS - g.length)), k = NEWS - n;
+    return [...m.slice(0, n), ...g.slice(0, k), ...m.slice(n), ...g.slice(k)].map(newsRow);
+  }, "Nessuna notizia.", undefined, NEWS);
   const picks = ideaBox("rilievo", (d) => d.titoli.map((t) => el("details", { class: "trip" }, el("summary", {}, el("div", { class: "t" }, t.nome, el("small", {}, t.motivo))),
     el("div", { class: "body" }, t.a_favore && el("p", { class: "pro" }, t.a_favore), el("p", { class: "con" }, t.contro), ...t.notizie.map(newsLink),
-      el("div", { class: "tools" }, linkBtn("Analizza con Borsa", () => toAgent("borsa", `Analizza ${t.nome}: andamento, conti, valutazione e rischi`)))))), "Nessun titolo per ora.");
+      el("div", { class: "tools" }, linkBtn("Analizza con Borsa", () => toAgent("borsa", `Analizza ${t.nome}: andamento, conti, valutazione e rischi`)))))), "Nessun titolo per ora.", undefined, 3);
   root.append(el("div", { class: "top" }, el("h2", {}, "Mercato")), section("Notizie", news.again), news.box, section("Titoli da approfondire", picks.again), picks.box);
   const notes = notesBox(root, "borsa", "Le mie note");
   return { load(force) { news.load(force); picks.load(force); notes.load(force); } };
