@@ -180,6 +180,13 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
 <div class="sheet" id="settings" hidden>
   <div class="card">
     <h2>Impostazioni</h2>
+    <h3 style="margin-top:14px">Notifiche</h3>
+    <p class="hint" id="pushInfo" role="status"></p>
+    <div class="row" style="margin-top:12px">
+      <button class="btn main" id="pushOn" type="button">Attiva le notifiche</button>
+      <button class="btn" id="pushTry" type="button">Prova</button>
+      <button class="btn" id="pushOff" type="button">Disattiva qui</button>
+    </div>
     <label for="engine">Voce</label>
     <select id="engine">
       <option value="server">Voce di Jarvis (generata dal server, naturale)</option>
@@ -234,7 +241,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -1268,6 +1275,99 @@ function askRemove(label, fn) {
   return b;
 }
 
+// ---------- Notifiche ----------
+// Promemoria, sveglie e impegni arrivano dal server anche ad app chiusa. Ogni dispositivo si attiva da sé, con un tocco.
+const PUSH_API = API.replace(/telegram-webhook\/voce$/, "avvisi");
+const NOTES = "Notification" in window && ("PushManager" in window || "pushManager" in window);
+const push = { on: false, busy: false, said: "" };
+const pushState = () => (!NOTES ? "none" : Notification.permission === "denied" ? "denied" : push.on && Notification.permission === "granted" ? "on" : "off");
+const PUSH_TEXT = {
+  none: /iPhone|iPad/.test(navigator.userAgent) ? "Su iPhone le notifiche funzionano solo aprendo Jarvis dalla sua icona sulla schermata Home, non da Safari." : "Questo browser non permette le notifiche: apra Jarvis dall'app nel Dock.",
+  denied: "Le notifiche di Jarvis sono bloccate su questo dispositivo: le consenta in Impostazioni → Notifiche → Jarvis, poi riapra l'app.",
+  off: "Spente su questo dispositivo.",
+  on: "Attive su questo dispositivo: promemoria e sveglie all'ora esatta; impegni con l'anticipo scelto in Google Calendar e all'inizio.",
+};
+async function pushManager() {
+  if ("serviceWorker" in navigator) {
+    try { await navigator.serviceWorker.register("sw.js"); return (await navigator.serviceWorker.ready).pushManager; }
+    catch { /* manca sw.js: i Safari recenti ne fanno a meno */ }
+  }
+  if (window.pushManager) return window.pushManager;
+  throw new Error("Manca il file sw.js accanto a index.html su GitHub.");
+}
+async function avvisi(op, sub) {
+  let r;
+  try { r = await fetch(PUSH_API, { method: "POST", headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" }, body: JSON.stringify({ op, iscrizione: sub.toJSON(), app: location.href }) }); }
+  catch { throw new Error("Non riesco a raggiungere il server."); }
+  if (r.status === 401) throw new Error("Codice dell'app non valido.");
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Il server non risponde.");
+  return j;
+}
+// Iscrive il dispositivo, o conferma l'iscrizione che c'è già (il telefono ogni tanto la rinnova).
+async function subscribe() {
+  const pm = await pushManager(), { chiave } = await (await fetch(PUSH_API, { cache: "no-store" })).json();
+  const key = Uint8Array.from(atob(chiave.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  let sub = await pm.getSubscription();
+  const old = sub && sub.options && sub.options.applicationServerKey;
+  if (old && String(new Uint8Array(old)) !== String(key)) { await sub.unsubscribe(); sub = null; }
+  sub = sub || await pm.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  await avvisi("iscrivi", sub);
+  return sub;
+}
+async function pushDo(work) {
+  if (push.busy) return;
+  push.busy = true; push.said = "Un momento…"; drawPush();
+  try { push.said = await work() || ""; }
+  catch (x) { push.said = x && x.message ? x.message : "Non ci sono riuscito."; }
+  push.busy = false; drawPush();
+}
+const tryPush = async (sub) => {
+  const r = await avvisi("prova", sub);
+  if (!r.ok) throw new Error("Il servizio di notifica ha risposto con un errore: " + (r.dettaglio || "sconosciuto"));
+  return "Le ho mandato una notifica di prova. Se non la vede, controlli che il telefono non sia in Full immersion.";
+};
+function pushOn() {
+  if (!cfg.token) { showSetup(); return; }
+  // Il permesso va chiesto subito, dentro il tocco: dopo un'attesa l'iPhone lo rifiuta.
+  const asked = Notification.requestPermission();
+  pushDo(async () => {
+    if (await asked !== "granted") return "";
+    const sub = await subscribe();
+    push.on = true; store.set("push", true);
+    return tryPush(sub);
+  });
+}
+function drawPush() {
+  const st = pushState();
+  $("pushInfo").textContent = push.said || PUSH_TEXT[st];
+  $("pushOn").hidden = st !== "off"; $("pushTry").hidden = $("pushOff").hidden = st !== "on";
+  for (const b of ["pushOn", "pushTry", "pushOff"]) $(b).disabled = push.busy;
+  for (const box of document.querySelectorAll(".pushnote")) {
+    box.hidden = st === "on" && !push.said;
+    box.replaceChildren(note(push.said || (st === "off" ? "Le notifiche su questo dispositivo sono spente." : PUSH_TEXT[st]), st === "off" && !push.busy && linkBtn("Attiva", pushOn)));
+  }
+}
+$("pushOn").addEventListener("click", pushOn);
+$("pushTry").addEventListener("click", () => pushDo(async () => tryPush(await subscribe())));
+$("pushOff").addEventListener("click", () => pushDo(async () => {
+  const pm = await pushManager(), sub = await pm.getSubscription();
+  if (sub) { await avvisi("togli", sub).catch(() => {}); await sub.unsubscribe(); }
+  push.on = false; store.set("push", false);
+}));
+// All'apertura: se erano attive si rinnova l'iscrizione, senza chiedere nulla.
+async function wakePush() {
+  if (!NOTES || !cfg.token || !store.get("push", false) || Notification.permission !== "granted") { drawPush(); return; }
+  push.on = true; drawPush();
+  try { await subscribe(); } catch { /* si riprova alla prossima apertura */ }
+}
+// Dalla notifica si arriva alla pagina con calendario e promemoria.
+function showToday() {
+  if (agent !== "jarvis") setAgent("jarvis");
+  if (pageFor("left") === "oggi") goTo(0, true); else if (pageFor("right") === "oggi") goTo(2, true);
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.vai === "oggi") { showToday(); refreshPages(true); } });
+
 // ---------- Pagina "Oggi": calendario, cose da fare, sveglie, promemoria e appunti ----------
 function pageOggi(root) {
   let sel = null; // null = oggi, anche dopo mezzanotte
@@ -1278,7 +1378,7 @@ function pageOggi(root) {
   const title = el("h2"), back = linkBtn("Torna a oggi", () => { sel = null; week = 0; change(); });
   const strip = el("div", { class: "wk" });
   const arrow = (dir, label) => el("button", { class: "arrow", type: "button", "aria-label": label, on: { click: () => { week += dir; drawWeek(); } } }, dir < 0 ? "‹" : "›");
-  const calBox = el("div", { class: "cd" }), todoBox = el("div", { class: "cd" }), remBox = el("div", { class: "cd" }), noteBox = el("div", { class: "cd" });
+  const calFoot = el("p", { class: "foot" }), calBox = el("div", { class: "cd" }), todoBox = el("div", { class: "cd" }), remBox = el("div", { class: "cd" }), noteBox = el("div", { class: "cd" });
 
   // Moduli per aggiungere: restano fuori dagli elenchi, così un aggiornamento non cancella ciò che sta scrivendo.
   function adder(fields, save) {
@@ -1300,7 +1400,7 @@ function pageOggi(root) {
   const rText = el("input", { type: "text", maxLength: 300, placeholder: "Di cosa La avviso?", "aria-label": "Testo del promemoria", required: true });
   const rWhen = el("input", { type: "datetime-local", "aria-label": "Quando", required: true });
   const rCall = el("input", { type: "checkbox" });
-  const rForm = adder([rText, el("label", {}, "Quando", rWhen), el("label", { class: "check" }, rCall, " Fai squillare Telegram, come una sveglia")],
+  const rForm = adder([rText, el("label", {}, "Quando", rWhen), el("label", { class: "check" }, rCall, " Sveglia: oltre alla notifica fa squillare Telegram")],
     () => dati("promemoria_aggiungi", { testo: rText.value, quando: new Date(rWhen.value).toISOString(), squilla: rCall.checked }));
   const nText = el("textarea", { maxLength: 2000, placeholder: "Scriva l'appunto", "aria-label": "Appunto", required: true });
   const nForm = adder([nText], () => dati("appunti_aggiungi", { testo: nText.value }));
@@ -1309,13 +1409,13 @@ function pageOggi(root) {
   root.append(
     el("div", { class: "top" }, title, back),
     el("div", { class: "wkrow" }, arrow(-1, "Settimana precedente"), strip, arrow(1, "Settimana successiva")),
-    section("Calendario", linkBtn("Aggiungi", () => prefill("Metti in calendario "))), calBox,
+    section("Calendario", linkBtn("Aggiungi", () => prefill("Metti in calendario "))), calBox, calFoot,
     section("Da fare", linkBtn("Aggiungi", openForm(tForm, tText))), tForm, todoBox,
     section("Sveglie e promemoria", linkBtn("Aggiungi", openForm(rForm, rText, () => {
       const d = new Date(Date.now() + 3600000), s = selected();
       if (s > midnight(new Date())) d.setFullYear(s.getFullYear(), s.getMonth(), s.getDate());
       rWhen.value = `${ymd(d)}T${pad(d.getHours())}:00`;
-    }))), rForm, remBox,
+    }))), rForm, el("div", { class: "cd pushnote", hidden: true }), remBox,
     section("Appunti", linkBtn("Aggiungi", openForm(nForm, nText))), nForm, noteBox,
   );
 
@@ -1334,6 +1434,7 @@ function pageOggi(root) {
   }
   function drawCal() {
     const s = selected(), c = cal.get(ymd(s)), end = midnight(s, 1);
+    calFoot.textContent = c && c.stato === "ok" ? `Google Calendar, letto alle ${hhmm(c.letto)}` : "";
     if (!c) { calBox.replaceChildren(fail ? note(fail, linkBtn("Riprova", () => load(true))) : note("Carico…")); return; }
     if (c.stato === "non_collegato") { calBox.replaceChildren(note("Google non è collegato. Scriva /google a Jarvis su Telegram.")); return; }
     if (c.stato !== "ok") { calBox.replaceChildren(note("Non riesco a leggere il calendario.", linkBtn("Riprova", () => load(true)))); return; }
@@ -1368,7 +1469,7 @@ function pageOggi(root) {
     remBox.replaceChildren(...(rems.length ? rems.map((x) => {
       const d = new Date(x.quando);
       return el("div", { class: "r" }, el("span", { class: "tm" }, hhmm(d)),
-        el("div", { class: "t" }, x.testo, el("small", {}, dayName(d) + (x.squilla ? " · squilla su Telegram" : " · messaggio su Telegram"))),
+        el("div", { class: "t" }, x.testo, el("small", {}, dayName(d) + (x.squilla ? " · sveglia" : ""))),
         remove("Togli " + x.testo, () => edit(() => { rems = rems.filter((y) => y !== x); }, "promemoria_togli", { id: x.id })));
     }) : [note("Nessun promemoria in attesa.")]));
     noteBox.replaceChildren(...(notes.length ? notes.map((x) => el("div", { class: "r" },
@@ -1383,13 +1484,13 @@ function pageOggi(root) {
     const mine = ++seq, s = selected(), key = ymd(s);
     try {
       const j = await dati("giorno", { from: s.toISOString(), to: midnight(s, 1).toISOString() });
-      cal.set(key, j.calendario);
+      cal.set(key, { ...j.calendario, letto: new Date() });
       fail = "";
       if (mine === seq) { todos = j.da_fare; rems = j.promemoria; notes = j.appunti || []; } // se intanto ha modificato qualcosa, vale la modifica
     } catch (x) { if (mine === seq) { fail = x.message; at = 0; } }
     drawWeek(); drawCal(); drawLists();
   }
-  drawWeek(); drawCal(); drawLists();
+  drawWeek(); drawCal(); drawLists(); drawPush();
   return { load };
 }
 
@@ -1751,6 +1852,7 @@ $("setupForm").addEventListener("submit", (e) => {
   $("setup").hidden = true;
   setState("idle");
   refreshPages(true);
+  wakePush();
 });
 
 $("orb").addEventListener("click", () => {
@@ -1786,6 +1888,7 @@ $("gear").addEventListener("click", () => {
   $("svoice").value = cfg.svoice;
   voiceBoxes();
   serverInfo();
+  drawPush();
   $("onlyVoice").checked = cfg.reply === "voce";
   $("onlyText").checked = cfg.reply === "testo";
   $("intro").checked = cfg.intro;
@@ -1902,12 +2005,16 @@ async function checkUpdate() {
   } catch { /* offline: si riprova più tardi */ }
 }
 checkUpdate();
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkUpdate(); refreshPages(false); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkUpdate(); refreshPages(false); if (!push.busy) { push.said = ""; drawPush(); } } });
+// Calendario sempre allineato a Google: mentre la pagina è aperta si rilegge ogni minuto.
+setInterval(() => { if (!document.hidden) for (const side of ["left", "right"]) if (seen[side] && live[side] && live[side].id === "oggi") live[side].load(false); }, 60000);
 drawMenu();
 mountPages();
 setState("idle", SR ? LABELS.idle : "Tocchi il campo in basso e usi il microfono della tastiera");
 goTo(1, true);
 if (!cfg.token) showSetup();
+wakePush();
+if (new URLSearchParams(location.search).get("vai") === "oggi") { window.history.replaceState(null, "", location.pathname); showToday(); }
 }
 </script>
 </body>
