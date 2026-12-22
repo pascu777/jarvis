@@ -67,7 +67,17 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
 .big{margin:0;font-size:34px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}
 .up{color:#35e0a1!important}.dn{color:#ff8f9b!important}.today{margin:2px 0 0;font-size:15px}
 .val{flex:none;text-align:right;font-variant-numeric:tabular-nums}.spark{flex:none;width:56px;height:26px}
-.foot{margin:0;color:var(--dim);font-size:13px}
+.foot{margin:0;color:var(--dim);font-size:13px}.foot a{color:inherit}
+.chart{display:flex;flex-direction:column;gap:12px}.chart .sec{margin-top:0;gap:14px}
+.chart select{min-width:0;max-width:68%;height:44px;border:0;background:transparent;color:var(--cyan);font-size:15px;text-align:right;text-overflow:ellipsis}.chart option{color:#e8f6fb;background:#0b141b}
+.frame{position:relative;height:236px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
+.frame iframe{display:block;width:100%;height:100%;border:0;pointer-events:none}.frame .note{padding:0 14px;height:100%}
+.zoom{position:absolute;inset:0;width:100%;padding:0;border:0;border-radius:18px;background:transparent}
+.under{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:-6px}.under .foot{flex:1}
+.r.sel{position:relative}.pick{min-height:44px;padding:0;border:0;background:transparent;text-align:left}.pick::after{content:"";position:absolute;inset:0}.pick[aria-pressed=true]{color:var(--cyan)}
+#big{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;background:var(--bg);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#big .top{padding:6px 8px 6px 16px}#big h2{margin:0;font-size:18px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#big .icon{flex:none;font-size:28px;line-height:1}
+#big iframe{flex:1;width:100%;min-height:0;border:0}
 .ask{height:36px;padding:0 12px;flex:none;border:1px solid #ff8f9b;border-radius:18px;background:transparent;color:#ff8f9b;font-size:14px}
 .news{display:block;color:inherit;text-decoration:none}
 .trip summary{display:flex;align-items:center;gap:12px;padding:10px 0;list-style:none;cursor:pointer}.trip summary::-webkit-details-marker{display:none}
@@ -116,8 +126,7 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
 @media (min-width:1000px){
 #app{max-width:none;display:grid;grid-template-columns:clamp(300px,28vw,360px) minmax(0,1fr) clamp(300px,28vw,360px);grid-template-rows:auto minmax(0,1fr)}
 header{grid-area:1/2;padding:14px 24px 0}#dots{display:none}#pager{display:contents}
-/* A destra la pagina che sul telefono si apre scorrendo verso destra, a sinistra l'altra. */
-#left{grid-area:1/3/3/4;border-left:1px solid var(--line)}#right{grid-area:1/1/3/2;border-right:1px solid var(--line)}
+#left{grid-area:1/1/3/2;border-right:1px solid var(--line)}#right{grid-area:1/3/3/4;border-left:1px solid var(--line)}
 .side{padding:16px 20px 28px;background:#04070b}#center{grid-area:2/2;width:100%;max-width:820px;margin:0 auto;height:auto;min-height:0}
 #menu{padding:70px 0 0 calc(clamp(300px,28vw,360px) + 14px)}#agents{width:380px}}
 #log{flex:1 1 auto;overflow-y:auto;padding:8px 16px 12px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(to bottom,transparent,#000 24px)}
@@ -139,6 +148,7 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
   </div>
 </main>
 <div id="menu" hidden><div id="agents"></div></div>
+<div id="big" role="dialog" aria-modal="true" aria-labelledby="bigName" hidden><div class="top"><h2 id="bigName"></h2><button class="icon" id="bigClose" type="button" aria-label="Chiudi il grafico">×</button></div></div>
 
 <style>
 .sheet{position:fixed;inset:0;background:#05080df2;display:flex;flex-direction:column;padding:24px;z-index:9;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -193,10 +203,11 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
     <select id="palette"></select>
     <label class="check"><input id="loop" type="checkbox"> Conversazione continua: dopo una domanda di Jarvis torno in ascolto</label>
     <h3>Pagine di Jarvis</h3>
-    <label for="pageLeft">A destra (sul telefono: scorrendo verso destra)</label>
+    <label for="pageLeft">Pagina a sinistra</label>
     <select id="pageLeft"></select>
-    <label for="pageRight">A sinistra (sul telefono: scorrendo verso sinistra)</label>
+    <label for="pageRight">Pagina a destra</label>
     <select id="pageRight"></select>
+    <p class="hint">Sul telefono la pagina a destra si apre scorrendo il dito verso sinistra, quella a sinistra scorrendolo verso destra.</p>
     <h3>Risposte</h3>
     <label class="check"><input id="onlyVoice" type="checkbox"> Rispondi solo a voce</label>
     <label class="check"><input id="onlyText" type="checkbox"> Rispondi solo per iscritto</label>
@@ -223,13 +234,13 @@ form.bar button{height:46px;padding:0 18px;border-radius:23px;border:0;backgroun
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("jarvis." + k, JSON.stringify(v)); } catch { /* memoria non disponibile */ } },
 };
-const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 0.95), pitch: store.get("pitch", 0.82), loop: store.get("loop", true), palette: store.get("palette", "aurora"), reply: store.get("reply", "auto"), intro: store.get("intro", false), engine: store.get("engine", "server"), svoice: store.get("svoice", "Charon"), pageLeft: store.get("sideL", ""), pageRight: store.get("sideR", "") };
+const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 0.95), pitch: store.get("pitch", 0.82), loop: store.get("loop", true), palette: store.get("palette", "aurora"), reply: store.get("reply", "auto"), intro: store.get("intro", false), engine: store.get("engine", "server"), svoice: store.get("svoice", "Charon"), pageLeft: store.get("posL", store.get("sideR", "")), pageRight: store.get("posR", store.get("sideL", "")) };
 // Versione 2 della voce: più grave, calma e posata. Una volta sola si riparte dalla nuova scelta automatica.
 if (!store.get("voice2", false)) { cfg.voice = ""; cfg.rate = 0.95; cfg.pitch = 0.82; store.set("voice", ""); store.set("rate", 0.95); store.set("pitch", 0.82); store.set("voice2", true); }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1430,12 +1441,120 @@ function spark(points, up) {
 }
 const toAgent = (id, text) => { if (agent !== id) setAgent(id); prefill(text); };
 
+// ---------- Grafico dal vivo ----------
+// È il grafico gratuito di TradingView, in una cornice separata dall'app: riceve solo la sigla del titolo, mai le quantità né il codice jv_.
+// Non usa token né ricerche. Nella versione gratuita sono dal vivo solo Gettex (azioni ed ETF) e le crypto; le altre borse
+// arrivano in ritardo (intervallo 5 minuti) o con la sola chiusura del giorno (intervallo D). Londra non è disponibile.
+const MARKETS = {
+  BIT: ["MIL", "Borsa Italiana", "D"], ETR: ["XETR", "Xetra", "D"], FRA: ["FWB", "Francoforte", "D"], SWX: ["SIX", "Borsa svizzera", "D"], VTX: ["SIX", "Borsa svizzera", "D"],
+  AMS: ["EURONEXT", "Amsterdam", "5"], EPA: ["EURONEXT", "Parigi", "5"], EBR: ["EURONEXT", "Bruxelles", "5"], ELI: ["EURONEXT", "Lisbona", "5"],
+  BME: ["BME", "Madrid", "5"], VIE: ["VIE", "Vienna", "D"], NASDAQ: ["NASDAQ", "NASDAQ", "5"], NYSE: ["NYSE", "NYSE", "5"], NYSEARCA: ["AMEX", "NYSE Arca", "5"], NYSEAMERICAN: ["AMEX", "NYSE American", "5"],
+};
+const german = store.get("gettex", {}); // ENEL:BIT → ENL, la sigla su Gettex; "" se lì non c'è
+async function gettexCode(symbol) {
+  const [ticker, market] = symbol.split(":");
+  if (market === "ETR" || market === "FRA") return ticker;
+  if (symbol in german) return german[symbol];
+  const r = await fetch(API.replace(/telegram-webhook\/voce$/, "simbolo-borsa"), { method: "POST", headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" }, body: JSON.stringify({ simbolo: symbol }) });
+  if (r.status !== 400 && !r.ok) throw new Error("registro " + r.status);
+  german[symbol] = r.ok ? (await r.json()).gettex || "" : "";
+  store.set("gettex", german);
+  return german[symbol];
+}
+// Le fonti possibili per un titolo, la migliore per prima.
+async function chartSources(symbol) {
+  const coin = symbol.match(/^([A-Z0-9]+)-EUR$/);
+  if (coin) return ["Bitvavo", "Kraken"].map((name) => ({ code: `${name.toUpperCase()}:${coin[1]}EUR`, name, step: "5", when: `Dal vivo da ${name}, in euro.` }));
+  const [ticker, market] = symbol.split(":"), m = MARKETS[market], out = [];
+  let code = "";
+  try { code = await gettexCode(symbol); } catch { /* si usa la borsa d'origine; al prossimo giro si riprova */ }
+  if (code) out.push({ code: "GETTEX:" + code, name: "Gettex", step: "5", when: "Dal vivo da Gettex (Germania), in euro." });
+  if (m) out.push({ code: `${m[0]}:${ticker}`, name: m[1], step: m[2], when: m[2] === "D" ? `${m[1]}: solo la chiusura di ogni giorno.` : `${m[1]}: circa 15 minuti di ritardo.` });
+  return out;
+}
+function chartFrame(src, name, full) {
+  const set = { autosize: true, symbol: src.code, interval: src.step, timezone: "Europe/Rome", theme: "dark", style: "3", backgroundColor: getComputedStyle(document.body).getPropertyValue(full ? "--bg" : "--card").trim(), hide_top_toolbar: !full, hide_side_toolbar: !full || !wide.matches,
+    withdateranges: full, allow_symbol_change: full, hide_volume: !full, save_image: false, calendar: false, support_host: "https://www.tradingview.com", width: "100%", height: "100%" };
+  return el("iframe", { src: "https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=it#" + encodeURIComponent(JSON.stringify(set)), title: "Grafico di " + name,
+    sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox", tabIndex: full ? 0 : -1 });
+}
+let bigFrom = null;
+function closeBig() { $("big").hidden = true; $("big").querySelector("iframe")?.remove(); if (bigFrom) bigFrom.focus({ preventScroll: true }); bigFrom = null; }
+function openBig(src, name, from) {
+  closeBig();
+  bigFrom = from;
+  $("bigName").textContent = name;
+  $("big").append(chartFrame(src, name, true));
+  $("big").hidden = false;
+  $("bigClose").focus({ preventScroll: true });
+}
+$("bigClose").addEventListener("click", closeBig);
+
+// Riquadro del grafico: compare quando c'è almeno un titolo. onPick avvisa l'elenco sotto quale titolo è scelto.
+function chartBox(onPick) {
+  let list = null, pick = store.get("grafico", ""), other = false, shown = "", visible = false, turn = 0, away = 0, src = null;
+  const names = el("select", { "aria-label": "Titolo del grafico", on: { change: () => choose(names.value) } });
+  const hole = el("div", { style: "height:100%" }), zoom = el("button", { class: "zoom", type: "button", on: { click: () => src && openBig(src, title().nome, zoom) } });
+  const info = el("p", { class: "foot" }), swap = linkBtn("", () => { other = !other; draw(); });
+  const frame = el("div", { class: "frame" }, hole, zoom);
+  const root = el("div", { class: "chart", hidden: true }, section("Grafico", names), frame, el("div", { class: "under" }, info, swap));
+  const title = () => (list || []).find((t) => t.simbolo === pick);
+  const empty = (what) => { shown = ""; src = null; zoom.hidden = true; hole.replaceChildren(...(what ? [note(what)] : [])); };
+  async function draw() {
+    const t = title();
+    if (!t || !visible) return;
+    const mine = ++turn;
+    if (!shown) empty("Carico il grafico…");
+    const all = await chartSources(t.simbolo);
+    if (mine !== turn || !visible) return;
+    const at = other && all[1] ? 1 : 0;
+    swap.hidden = all.length < 2;
+    if (all.length > 1) swap.textContent = "Passa a " + all[1 - at].name;
+    if (!all.length) { info.textContent = ""; empty("Per questo titolo TradingView non dà un grafico gratuito."); return; }
+    src = all[at];
+    info.replaceChildren(src.when + " Grafico di ", el("a", { href: "https://it.tradingview.com/symbols/" + encodeURIComponent(src.code.replace(":", "-")) + "/", target: "_blank", rel: "noopener" }, "TradingView"));
+    zoom.hidden = false;
+    zoom.setAttribute("aria-label", `Ingrandisci il grafico di ${t.nome}`);
+    // Si ricarica solo se cambia davvero: a ogni aggiornamento dei prezzi il grafico resta dov'è.
+    if (shown !== src.code) { shown = src.code; hole.replaceChildren(chartFrame(src, t.nome, false)); }
+  }
+  function choose(symbol) {
+    if (symbol !== pick) { pick = symbol; other = false; shown = ""; store.set("grafico", pick); }
+    names.value = pick;
+    onPick();
+    draw();
+  }
+  // Fuori dallo schermo il grafico si spegne dopo un po': non consuma batteria né dati.
+  new IntersectionObserver(([x]) => {
+    clearTimeout(away);
+    if (x.isIntersecting) { visible = true; draw(); }
+    else away = setTimeout(() => { visible = false; turn++; empty(); }, 15000);
+  }).observe(frame);
+  return {
+    root,
+    is: (symbol) => symbol === pick,
+    choose(symbol) { choose(symbol); root.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); },
+    show(titles) {
+      const added = list && titles.find((t) => !list.some((x) => x.simbolo === t.simbolo)); // appena dettato: si mostra subito
+      list = titles;
+      root.hidden = !list.length;
+      if (!list.length) { empty(); return; }
+      if (added || !title()) { pick = (added || list[0]).simbolo; other = false; shown = ""; }
+      names.hidden = list.length < 2;
+      names.replaceChildren(...list.map((t) => el("option", { value: t.simbolo }, t.nome)));
+      names.value = pick;
+      draw();
+    },
+  };
+}
+
 // Riquadro dei titoli. what: "tutti" (pagina di Jarvis e Investimenti) oppure "crypto" (con le notizie).
 function borsaBox(root, heading, what, full) {
   let at = 0, busy = 0, data = null, fail = "", editing = false;
   const head = el("div"), box = el("div", { class: "cd" }), foot = el("p", { class: "foot" }), news = el("div", { class: "cd" });
   const again = linkBtn("Aggiorna", () => load(true, true)), change = linkBtn("Modifica", () => { editing = !editing; draw(); });
-  root.append(el("div", { class: "top" }, el("h2", {}, heading), again), head,
+  const chart = chartBox(() => draw());
+  root.append(el("div", { class: "top" }, el("h2", {}, heading), again), head, chart.root,
     section(what === "crypto" ? "Le Sue crypto" : "I Suoi titoli", el("div", { class: "tools" }, full && change, linkBtn("Aggiungi", () => prefill(what === "crypto" ? "Segui questa crypto: " : "Aggiungi ai miei titoli: ", true)))), box);
   if (what === "crypto") root.append(section("Notizie sui Suoi titoli"), news);
   root.append(foot);
@@ -1448,8 +1567,8 @@ function borsaBox(root, heading, what, full) {
       data.esclusi_dal_totale.length ? el("p", { class: "foot" }, "Senza prezzo, esclusi dal totale: " + data.esclusi_dal_totale.join(", ")) : ""] : []));
     change.hidden = !list.length;
     change.textContent = editing ? "Fine" : "Modifica";
-    box.replaceChildren(...(list.length ? list.map((t) => el("div", { class: "r" },
-      el("div", { class: "t" }, t.nome, el("small", {}, [t.quantita !== null && `${plain(t.quantita)} ${t.tipo === "crypto" ? t.simbolo.replace("-EUR", "") : (t.tipo === "azione" ? ["azione", "azioni"] : ["quota", "quote"])[t.quantita === 1 ? 0 : 1]}`,
+    box.replaceChildren(...(list.length ? list.map((t) => el("div", { class: editing ? "r" : "r sel" },
+      el(editing ? "div" : "button", editing ? { class: "t" } : { class: "t pick", type: "button", "aria-pressed": String(chart.is(t.simbolo)), "aria-label": `Grafico di ${t.nome}`, on: { click: () => chart.choose(t.simbolo) } }, t.nome, el("small", {}, [t.quantita !== null && `${plain(t.quantita)} ${t.tipo === "crypto" ? t.simbolo.replace("-EUR", "") : (t.tipo === "azione" ? ["azione", "azioni"] : ["quota", "quote"])[t.quantita === 1 ? 0 : 1]}`,
         full && t.rispetto_al_prezzo_medio_pct !== null && `${percent(t.rispetto_al_prezzo_medio_pct)} sul prezzo medio`].filter(Boolean).join(" · ") || t.simbolo)),
       !editing && spark(t.grafico, (t.variazione_pct ?? 0) >= 0),
       el("div", { class: "val" }, t.valore_eur !== null ? money(t.valore_eur) : t.prezzo !== null ? money(t.prezzo, t.valuta) : "—",
@@ -1469,7 +1588,10 @@ function borsaBox(root, heading, what, full) {
     if (fresh) again.textContent = "Aggiorno…";
     try { const j = await dati("borsa", { aggiorna: !!fresh }); if (mine === busy) { data = j; fail = ""; } }
     catch (x) { if (mine === busy) { fail = x.message; at = 0; } }
-    if (mine === busy) { again.textContent = "Aggiorna"; draw(); }
+    if (mine !== busy) return;
+    again.textContent = "Aggiorna";
+    if (data) chart.show(data.titoli.filter((t) => what === "tutti" || t.tipo === "crypto"));
+    draw();
   }
   draw();
   return { load };
@@ -1537,11 +1659,12 @@ const PAGES = {
 };
 const CHOICES = ["borsamail", "oggi", "mail"]; // pagine tra cui scegliere per Jarvis
 let agent = "jarvis";
-// left = pagina a sinistra dello schermo (si apre scorrendo il dito verso destra); right = l'altra.
+// left = a sinistra del cervello (sul telefono si apre scorrendo il dito verso destra); right = a destra.
+const chosen = () => ({ pageLeft: cfg.pageLeft || "oggi", pageRight: cfg.pageRight || "borsamail" });
 function pageFor(side) {
-  if (agent === "borsa") return side === "left" ? "investimenti" : "crypto";
-  if (agent === "viaggi") return side === "left" ? "itinerari" : "prezzi";
-  return side === "left" ? cfg.pageLeft || "borsamail" : cfg.pageRight || "oggi";
+  if (agent === "borsa") return side === "left" ? "crypto" : "investimenti";
+  if (agent === "viaggi") return side === "left" ? "prezzi" : "itinerari";
+  return side === "left" ? chosen().pageLeft : chosen().pageRight;
 }
 const live = {}, seen = { left: false, right: false };
 function mountPages() {
@@ -1672,9 +1795,9 @@ $("gear").addEventListener("click", () => {
   $("settings").scrollTop = 0;
 });
 // Pagine di Jarvis: una per lato. Scegliendo quella che sta già dall'altra parte, le due si scambiano.
-const KEY = { pageLeft: "sideL", pageRight: "sideR" };
+const KEY = { pageLeft: "posL", pageRight: "posR" };
 function drawPageChoice() {
-  const now = { pageLeft: cfg.pageLeft || "borsamail", pageRight: cfg.pageRight || "oggi" };
+  const now = chosen();
   for (const id of ["pageLeft", "pageRight"]) {
     $(id).innerHTML = CHOICES.map((k) => `<option value="${k}">${esc(PAGES[k].name)}</option>`).join("");
     $(id).value = now[id];
@@ -1682,7 +1805,7 @@ function drawPageChoice() {
 }
 for (const [id, other] of [["pageLeft", "pageRight"], ["pageRight", "pageLeft"]]) {
   $(id).addEventListener("change", (e) => {
-    const now = { pageLeft: cfg.pageLeft || "borsamail", pageRight: cfg.pageRight || "oggi" };
+    const now = chosen();
     if (e.target.value === now[other]) { cfg[other] = now[id]; store.set(KEY[other], cfg[other]); }
     cfg[id] = e.target.value;
     store.set(KEY[id], cfg[id]);
@@ -1752,6 +1875,7 @@ $("reset").addEventListener("click", () => { cfg.token = ""; store.set("token", 
 
 // Sul Mac: barra spaziatrice per parlare o fermare, Esc per fermare.
 document.addEventListener("keydown", (e) => {
+  if (!$("big").hidden) { if (e.key === "Escape") closeBig(); return; }
   if (e.key === "Escape" && !$("menu").hidden) { openMenu(false); $("agentBtn").focus(); return; }
   if (!$("setup").hidden || !$("settings").hidden || !$("menu").hidden) return;
   // Mentre scrive in un campo, o su un pulsante scelto da tastiera, la barra spaziatrice fa il suo lavoro normale.
