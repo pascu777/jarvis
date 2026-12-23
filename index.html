@@ -135,6 +135,7 @@ header{grid-area:1/2;padding:14px 24px 0}#dots{display:none}#pager{display:conte
 .msg{max-width:88%;padding:10px 14px;border-radius:18px;font-size:16px;overflow-wrap:anywhere}
 .me{align-self:flex-end;background:#12202a;color:var(--ink);border-bottom-right-radius:6px}
 .jarvis{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
+.link.alarm{display:block;margin:0;padding:12px 18px;font-size:17px;text-align:center}
 .link{display:inline-block;margin:6px 6px 0 0;padding:6px 14px;border-radius:999px;background:var(--cyan);color:#031018;font-weight:600;text-decoration:none;font-size:15px}
 /* ---- Chat: casella che cresce fino a quattro righe, allegati ---- */
 form.bar{display:flex;align-items:flex-end;gap:6px;padding:8px 12px 12px}
@@ -284,7 +285,7 @@ form.bar button{flex:none;width:46px;height:46px;padding:0;border:0;border-radiu
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -851,10 +852,18 @@ function showLast() {
 // Nelle risposte a voce si mostrano solo i link (voli, hotel…), come pulsanti: il resto non si scrive.
 const onlyLinks = (text) => [...text.matchAll(/\[([^\]\n]{1,200})\]\((https:\/\/[^\s()]+)\)/g)].map((m) => m[0]).join("\n");
 
+// Sveglia vera nell'app Orologio: una pagina web non può metterla da sola, quindi un tocco avvia il Comando Rapido
+// "Sveglia Jarvis" passandogli l'ora. L'indirizzo si costruisce qui, solo da un'ora controllata, mai dal testo di una risposta.
+const ON_IPHONE = /iPhone|iPod/.test(navigator.userAgent);
+const isTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || "");
+const alarmUrl = (t) => "shortcuts://run-shortcut?name=" + encodeURIComponent("Sveglia Jarvis") + "&input=text&text=" + encodeURIComponent(t);
 function add(who, text, pics) {
   const div = document.createElement("div");
   div.className = "msg " + who;
-  if (who === "jarvis") div.innerHTML = render(text); else div.textContent = text;
+  if (who === "sveglia") {
+    div.className = "msg jarvis";
+    div.append(el("a", { class: "link alarm", href: alarmUrl(text) }, "Metti la sveglia alle " + text));
+  } else if (who === "jarvis") div.innerHTML = render(text); else div.textContent = text;
   if (who === "me") div.style.whiteSpace = "pre-wrap";
   if (pics && pics.length) div.prepend(el("div", { class: "pics" }, ...pics.map((p) => (p.mini ? el("img", { src: p.mini, alt: p.nome }) : el("span", {}, p.nome)))));
   const log = $("log");
@@ -1317,7 +1326,7 @@ async function ask(text, spoken, base) {
     const res = await fetch(API, {
       method: "POST",
       headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" },
-      body: JSON.stringify({ text: daddy ? "Wake up, daddy is home! Sono appena rientrato: dammi un breve bentornato e poi " + RECAP : recap ? RECAP[0].toUpperCase() + RECAP.slice(1) : text, agente: recap ? "jarvis" : agent, ...(base ? { base: true } : {}),
+      body: JSON.stringify({ text: daddy ? "Wake up, daddy is home! Sono appena rientrato: dammi un breve bentornato e poi " + RECAP : recap ? RECAP[0].toUpperCase() + RECAP.slice(1) : text, agente: recap ? "jarvis" : agent, ...(base ? { base: true } : {}), ...(ON_IPHONE ? { iphone: true } : {}),
         ...(sent.list.length ? { allegati: sent.list.map(({ nome, tipo, dati, testo }) => ({ nome, ...(testo !== undefined ? { testo } : { tipo, dati }), ...(sent.again ? { seguito: true } : {}) })) } : {}) }),
       signal: mine.signal,
     });
@@ -1331,9 +1340,11 @@ async function ask(text, spoken, base) {
     if (tune) { await tune; if (ctl !== mine) return; } // Jarvis parla quando la canzone è sfumata
     const reply = j.testo || j.speech || "";
     log("jarvis", reply, !voice);
-    if (!voice) { setState("idle"); return; }
-    const links = onlyLinks(reply);
+    const links = voice ? onlyLinks(reply) : "";
     if (links) add("jarvis", links);
+    // Il pulsante della sveglia si vede sempre, anche quando Jarvis risponde a voce.
+    for (const a of j.actions || []) if (a.kind === "alarm" && isTime(a.time)) log("sveglia", a.time, true);
+    if (!voice) { setState("idle"); return; }
     setState("speaking");
     say(j.speech || "", () => {
       if (state !== "speaking") return;
