@@ -112,6 +112,12 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
 .tap{position:absolute;inset:4%;border:0;border-radius:50%;background:transparent;cursor:pointer}
 #status{margin:4px 0 0;min-height:24px;color:var(--dim);text-align:center;font-size:15px}
 #live{margin:4px 0 0;min-height:24px;text-align:center;font-size:17px;color:var(--ink)}
+#ear{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px;margin:4px 0 6px}#ear:empty{display:none}
+#ear p{flex:1 0 100%;margin:0;color:var(--dim);font-size:14px;text-align:center}
+.pill{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--cyan);font-size:15px;font-weight:600}
+.pill.main{background:var(--cyan);border-color:var(--cyan);color:#031018}.pill.sure{border-color:#ff8f9b;color:#ff8f9b}
+body[data-ear="1"] :is(#agentBtn,#gear){opacity:.3;pointer-events:none}
+body[data-ear="1"] #live{color:var(--dim);font-size:15px;min-height:42px;max-width:34ch;line-height:1.4}
 </style>
   <section class="stage">
     <div class="viz">
@@ -120,6 +126,7 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
     </div>
     <p id="status" aria-live="polite">Tocchi per parlare</p>
     <p id="live"></p>
+    <div id="ear"></div>
   </section>
 
 <style>
@@ -135,7 +142,6 @@ header{grid-area:1/2;padding:14px 24px 0}#dots{display:none}#pager{display:conte
 .msg{max-width:88%;padding:10px 14px;border-radius:18px;font-size:16px;overflow-wrap:anywhere}
 .me{align-self:flex-end;background:#12202a;color:var(--ink);border-bottom-right-radius:6px}
 .jarvis{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
-.link.alarm{display:block;margin:0;padding:12px 18px;font-size:17px;text-align:center}
 .link{display:inline-block;margin:6px 6px 0 0;padding:6px 14px;border-radius:999px;background:var(--cyan);color:#031018;font-weight:600;text-decoration:none;font-size:15px}
 /* ---- Chat: casella che cresce fino a quattro righe, allegati ---- */
 form.bar{display:flex;align-items:flex-end;gap:6px;padding:8px 12px 12px}
@@ -264,6 +270,8 @@ form.bar button{flex:none;width:46px;height:46px;padding:0;border:0;border-radiu
     <label class="check"><input id="onlyVoice" type="checkbox"> Rispondi solo a voce</label>
     <label class="check"><input id="onlyText" type="checkbox"> Rispondi solo per iscritto</label>
     <p class="hint">Se nessuna delle due è selezionata, risponde a voce quando parla e per iscritto quando scrive, mai in entrambi i modi. Parlando può chiedere «scrivimi la risposta» o «scrivi la conversazione in chat».</p>
+    <h3>Modalità ascolto</h3>
+    <p class="hint">Tocchi «Ascolto» o dica «modalità ascolto»: Jarvis raccoglie la conversazione in silenzio. Per finire tocchi «Fine ascolto» o dica «fine ascolto» oppure «Jarvis, basta»: ricava gli impegni, li fissa in calendario o tra i promemoria e le racconta cosa ha capito. Tenga l'app aperta: con lo schermo spento il telefono chiude il microfono. L'audio non viene registrato e il testo si cancella dopo il resoconto.</p>
     <h3>Musica d'ingresso</h3>
     <p class="hint" id="songInfo"></p>
     <div class="row" style="margin-top:12px">
@@ -274,7 +282,7 @@ form.bar button{flex:none;width:46px;height:46px;padding:0;border:0;border-radiu
     <label class="check"><input id="intro" type="checkbox"> All'inizio di ogni conversazione parte la canzone</label>
     <label for="bed" style="display:block;margin-top:12px">Volume della canzone sotto la voce</label>
     <input id="bed" type="range" min="0.06" max="0.6" step="0.02">
-    <p class="hint">Dicendo «Wake up, daddy's home» parte sempre: due secondi a tutto volume, poi resta in sottofondo mentre Jarvis fa il recap di impegni, mail, promemoria e azioni. Il recap lo fa anche se gli dice «recap». La canzone resta salvata solo su questo dispositivo, non su GitHub.</p>
+    <p class="hint">Dicendo «Wake up, daddy's home» parte sempre, anche in mezzo a un discorso: due secondi a tutto volume, poi resta in sottofondo mentre Jarvis dice impegni, mail importanti, scadenze e portafoglio. Il recap lo fa anche se gli dice «recap». La canzone resta salvata solo su questo dispositivo, non su GitHub.</p>
     <div class="row">
       <button class="btn main" id="try" type="button">Prova la voce</button>
       <button class="btn" id="close" type="button">Chiudi</button>
@@ -287,7 +295,7 @@ form.bar button{flex:none;width:46px;height:46px;padding:0;border:0;border-radiu
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 29;
+const APP_VERSION = 31;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -330,11 +338,13 @@ const net = (() => {
     listening: { osc: 0.35, amp: 0.3,  rate: 20, sparks: 25, speed: 1.4, bright: 1.00, zoom: 1.05, waves: 0.8 },
     thinking:  { osc: 0.7,  amp: 0.38, rate: 30, sparks: 50, speed: 2.2, bright: 0.95, zoom: 1.00, waves: 0 },
     speaking:  { osc: 0.35, amp: 0.3,  rate: 10, sparks: 20, speed: 1.6, bright: 0.95, zoom: 1.03, waves: 0 },
+    // Modalità ascolto: può durare un'ora, quindi più quieto e a metà dei fotogrammi per risparmiare batteria.
+    ear:       { osc: 0.2,  amp: 0.3,  rate: 6,  sparks: 8,  speed: 1.0, bright: 0.7,  zoom: 1.00, waves: 0.4 },
     // Durante la canzone: adrenalina. Tutto più veloce, più luminoso, impulsi ovunque.
     rock:      { osc: 1.9,  amp: 0.45, rate: 140, sparks: 480, speed: 4.4, bright: 1.4, zoom: 1.08, waves: 2.2 },
   };
   for (const k in MODES) MODES[k].wspeed = k === "rock" ? 1.9 : 0.75;
-  let base = MODES.idle, rockOn = false, flash = 0, lvl = 0;
+  let base = MODES.idle, skip = false, rockOn = false, flash = 0, lvl = 0;
   // Fuochi d'artificio della modalità adrenalina: scintille (in pixel dello schermo) e onde d'urto.
   let sparkles = [], rings = [], boomAcc = 0, lastNow = 0;
   const FIRE = [[255, 255, 255], [255, 205, 110], [255, 120, 200], [120, 255, 190]];
@@ -739,7 +749,8 @@ const net = (() => {
   }
 
   function frame() {
-    const dt = 1 / 60, slow = calm ? 0.25 : 1;
+    if (base === MODES.ear && (skip = !skip)) { raf = requestAnimationFrame(frame); return; }
+    const dt = base === MODES.ear ? 1 / 30 : 1 / 60, slow = calm ? 0.25 : 1;
     // Cambio di agente: la forma sfuma, si sostituisce e riappare.
     if (want !== kind) {
       vis = Math.max(0, vis - 0.1);
@@ -854,18 +865,10 @@ function showLast() {
 // Nelle risposte a voce si mostrano solo i link (voli, hotel…), come pulsanti: il resto non si scrive.
 const onlyLinks = (text) => [...text.matchAll(/\[([^\]\n]{1,200})\]\((https:\/\/[^\s()]+)\)/g)].map((m) => m[0]).join("\n");
 
-// Sveglia vera nell'app Orologio: una pagina web non può metterla da sola, quindi un tocco avvia il Comando Rapido
-// "Sveglia Jarvis" passandogli l'ora. L'indirizzo si costruisce qui, solo da un'ora controllata, mai dal testo di una risposta.
-const ON_IPHONE = /iPhone|iPod/.test(navigator.userAgent);
-const isTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || "");
-const alarmUrl = (t) => "shortcuts://run-shortcut?name=" + encodeURIComponent("Sveglia Jarvis") + "&input=text&text=" + encodeURIComponent(t);
 function add(who, text, pics) {
   const div = document.createElement("div");
   div.className = "msg " + who;
-  if (who === "sveglia") {
-    div.className = "msg jarvis";
-    div.append(el("a", { class: "link alarm", href: alarmUrl(text) }, "Metti la sveglia alle " + text));
-  } else if (who === "jarvis") div.innerHTML = render(text); else div.textContent = text;
+  if (who === "jarvis") div.innerHTML = render(text); else div.textContent = text;
   if (who === "me") div.style.whiteSpace = "pre-wrap";
   if (pics && pics.length) div.prepend(el("div", { class: "pics" }, ...pics.map((p) => (p.mini ? el("img", { src: p.mini, alt: p.nome }) : el("span", {}, p.nome)))));
   const log = $("log");
@@ -912,25 +915,27 @@ function waitVoices(tries = 16) {
 // ---------- Musica d'ingresso ----------
 // La canzone la carica Lei dalle impostazioni e resta salvata solo su questo dispositivo (nel browser),
 // non sul sito: GitHub Pages è pubblico. Parte a tutto volume, dopo due secondi si abbassa e resta sotto la voce di Jarvis
-// fino alla fine della risposta; intanto il cervello va a tempo.
-const music = (() => {
-  let ac = null, buf = null, cur = null, raf = 0;
-  const SOLO = 2, WAIT = 0.42; // secondi in primo piano; volume mentre Jarvis prepara la risposta
-  let name = store.get("introName", "");
-  const idb = () => new Promise((ok, ko) => {
+// fino alla fine della risposta (se è corta ricomincia); intanto il cervello va a tempo.
+const disk = {
+  open: () => new Promise((ok, ko) => {
     const r = indexedDB.open("jarvis-files", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("f");
     r.onsuccess = () => ok(r.result);
     r.onerror = () => ko(r.error);
-  });
-  async function save(blob) {
-    const d = await idb();
-    await new Promise((ok, ko) => { const t = d.transaction("f", "readwrite"); t.objectStore("f").put(blob, "intro"); t.oncomplete = ok; t.onerror = () => ko(t.error); });
-  }
-  async function read() {
-    const d = await idb();
-    return new Promise((ok, ko) => { const r = d.transaction("f").objectStore("f").get("intro"); r.onsuccess = () => ok(r.result || null); r.onerror = () => ko(r.error); });
-  }
+  }),
+  async put(key, blob) {
+    const d = await disk.open();
+    await new Promise((ok, ko) => { const t = d.transaction("f", "readwrite"); t.objectStore("f").put(blob, key); t.oncomplete = ok; t.onerror = () => ko(t.error); });
+  },
+  async get(key) {
+    const d = await disk.open();
+    return new Promise((ok, ko) => { const r = d.transaction("f").objectStore("f").get(key); r.onsuccess = () => ok(r.result || null); r.onerror = () => ko(r.error); });
+  },
+};
+const music = (() => {
+  let ac = null, buf = null, cur = null, raf = 0, talk = null;
+  const SOLO = 2, WAIT = 0.42; // secondi in primo piano; volume mentre Jarvis prepara la risposta
+  let name = store.get("introName", "");
   function context() {
     if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) ac = new AC(); }
     return ac;
@@ -943,7 +948,7 @@ const music = (() => {
   }
   async function ready() {
     if (buf || !name) return buf;
-    try { const b = await read(); if (b) buf = await decode(b); } catch { buf = null; }
+    try { const b = await disk.get("intro"); if (b) buf = await decode(b); } catch { buf = null; }
     return buf;
   }
   // Segue i bassi: a ogni colpo il cervello si accende tutto.
@@ -989,7 +994,7 @@ const music = (() => {
     async load(file) {
       const b = await decode(file);
       if (!b) throw new Error("audio");
-      await save(file);
+      await disk.put("intro", file);
       buf = b; name = file.name.replace(/\.[a-z0-9]+$/i, "");
       store.set("introName", name);
     },
@@ -1005,6 +1010,9 @@ const music = (() => {
       me.done = new Promise((ok) => { me.ended = ok; });
       me.src = c.createBufferSource();
       me.src.buffer = b;
+      // Se Jarvis parla più a lungo della canzone, la canzone ricomincia (senza gli ultimi secondi, che di solito sfumano): non resta mai solo.
+      me.src.loop = true;
+      me.src.loopEnd = b.duration > 12 ? b.duration - 4.5 : b.duration;
       me.an = c.createAnalyser(); // prima del volume: il cervello va a tempo anche quando la musica è bassa
       me.an.fftSize = 512;
       me.eq = c.createBiquadFilter(); // sotto la voce si scavano un po' le frequenze del parlato, così si sentono bene entrambe
@@ -1037,8 +1045,17 @@ const music = (() => {
       }
       return me.done;
     },
-    stop() { this.fade(0.25); },
+    stop() { this.fade(0.25); this.hush(); },
     on: () => !!cur,
+    // La voce di Jarvis nello stesso impianto della canzone: così suonano insieme anche su iPhone, dove un secondo lettore può aspettare il primo.
+    async voice(blob) {
+      const c = context(), b = await decode(blob);
+      if (!b) throw new Error("audio");
+      if (c.state !== "running") await c.resume();
+      this.hush();
+      await new Promise((ok) => { talk = c.createBufferSource(); talk.buffer = b; talk.connect(c.destination); talk.onended = ok; talk.start(); });
+    },
+    hush() { const t = talk; talk = null; if (t) { try { t.stop(); } catch { /* già finita */ } } },
   };
 })();
 
@@ -1073,34 +1090,54 @@ async function fetchVoice(text) {
     });
     if (r.status === 503) { serverOffUntil = Date.now() + 10 * 60 * 1000; return null; } // voce non ancora attivata
     if (!r.ok) return null;
-    return URL.createObjectURL(await r.blob());
+    return await r.blob();
   } catch { return null; }
 }
-// Parla: con la voce del server se c'è, altrimenti con quella del dispositivo. `audio` è la voce già chiesta al server.
-async function say(text, done, audio) {
-  const url = await (audio || fetchVoice(text));
-  if (state !== "speaking") { if (url) URL.revokeObjectURL(url); return; }
-  if (!url) { speak(text, done); return; }
-  let over = false;
-  const tick = setInterval(() => {
-    if (state !== "speaking") { player.pause(); end(); } else if (Math.random() < 0.6) net.kick();
-  }, 180);
-  function end() {
-    if (over) return;
-    over = true;
-    clearInterval(tick);
-    player.onended = player.onerror = null;
-    URL.revokeObjectURL(url);
-    if (state === "speaking") done();
-  }
-  player.onended = end;
-  player.onerror = end;
+// Il testo si chiede in due pezzi insieme: il primo è corto e arriva prima, il resto è pronto quando il primo finisce.
+function voiceParts(text) {
+  const all = text.trim(), bits = all.split(/(?<=[.!?])\s+/);
+  let first = bits.shift() || "";
+  while (bits.length && first.length < 40) first += " " + bits.shift();
+  const parts = all.length > 140 && bits.length ? [first, bits.join(" ")] : [all];
+  return parts.map((t) => ({ text: t, blob: fetchVoice(t) }));
+}
+// "Bentornato a casa" è sempre uguale: resta pronto sul dispositivo, così Jarvis lo dice appena la canzone si abbassa.
+const HELLO = "Bentornato a casa, signore.";
+async function hello() {
+  if (cfg.engine !== "server") return null;
+  const key = "hello-" + cfg.svoice;
+  try { const b = await disk.get(key); if (b) return b; } catch { /* si chiede al server */ }
+  const b = await fetchVoice(HELLO);
+  if (b) disk.put(key, b).catch(() => {});
+  return b;
+}
+let talkId = 0;
+// Suona un pezzo di voce. true = arrivato in fondo; false = il dispositivo non è riuscito a farlo partire.
+async function playVoice(blob) {
   audioMode("playback");
-  player.src = url;
-  player.play().catch(() => { // l'audio non è partito: si ripiega sulla voce del dispositivo
-    over = true; clearInterval(tick); URL.revokeObjectURL(url);
-    speak(text, done);
-  });
+  if (music.on()) { try { await music.voice(blob); return true; } catch { /* si prova con il lettore normale */ } }
+  const url = URL.createObjectURL(blob);
+  try {
+    return await new Promise((ok) => {
+      player.onended = player.onerror = player.onpause = () => ok(true);
+      player.src = url;
+      player.play().catch(() => ok(state !== "speaking"));
+    });
+  } finally { player.onended = player.onerror = player.onpause = null; URL.revokeObjectURL(url); }
+}
+// Parla: con la voce del server se c'è, altrimenti con quella del dispositivo. `parts` è la voce già chiesta al server.
+async function say(text, done, parts = voiceParts(text)) {
+  const me = ++talkId, mine = () => state === "speaking" && me === talkId;
+  const tick = setInterval(() => { if (mine() && Math.random() < 0.6) net.kick(); }, 180);
+  try {
+    for (let i = 0; i < parts.length; i++) {
+      const blob = await parts[i].blob;
+      if (!mine()) return;
+      if (!blob || !await playVoice(blob)) { speak(parts.slice(i).map((p) => p.text).join(" "), () => { if (mine()) done(); }); return; }
+      if (!mine()) return;
+    }
+  } finally { clearInterval(tick); }
+  done();
 }
 
 // Su iPhone la voce si sblocca solo dentro un tocco: la prima volta si pronuncia una frase vuota.
@@ -1140,6 +1177,7 @@ function speak(text, done) {
 
 // ---------- Stop: un secondo tocco spegne il microfono e ferma tutto ----------
 function stopAll(msg) {
+  parkEar(); // un ascolto in corso non si perde: resta salvato, da riprendere
   setState("idle", msg || LABELS.idle);
   heard = "";
   $("live").textContent = "";
@@ -1162,7 +1200,7 @@ function micNote(what) {
   if (what === "tocco") { micTimes.t = performance.now(); micTimes.list = []; }
   if (micTimes.list.length < 12) micTimes.list.push(what + " " + Math.round(performance.now() - micTimes.t));
 }
-function warmUp(then) {
+function warmUp(then, hook = hear) {
   const r = new SR();
   let timer = 0, over = false;
   rec = r;
@@ -1192,7 +1230,7 @@ function warmUp(then) {
     if (rec === r) { rec = null; setState("idle", MIC_DENIED); }
   };
   // Se invece sente già, è lei quella vera: non si perde nemmeno una parola.
-  r.onresult = (e) => { over = true; clearTimeout(timer); if (rec !== r) return; setState("listening"); hear(r); r.onresult(e); };
+  r.onresult = (e) => { over = true; clearTimeout(timer); if (rec !== r) return; setState("listening"); hook(r); r.onresult(e); };
   try { r.start(); setState("listening", "Un attimo…"); } catch { rec = null; setState("idle"); }
 }
 const MIC_DENIED = "Microfono non consentito: lo autorizzi e attivi Dettatura (Impostazioni › Generali › Tastiera)";
@@ -1214,6 +1252,7 @@ function listen(again) {
   rec.lang = "it-IT";
   rec.interimResults = true;
   rec.continuous = false;
+  rec.maxAlternatives = 5; // la frase in inglese a volte è giusta solo nella seconda o terza ipotesi
   rec.onstart = () => { micOpen = true; micNote("ascolto"); };
   hear(rec);
   try {
@@ -1226,15 +1265,19 @@ function listen(again) {
 }
 // Cosa fare con quello che il microfono sente.
 function hear(rec_) {
+  let early = 0;
   rec_.onresult = (e) => {
     let fin = "", tmp = "";
     for (let k = 0; k < e.results.length; k++) {
-      const r = e.results[k];
-      if (r.isFinal) fin += r[0].transcript; else tmp += r[0].transcript;
+      const r = e.results[k], best = [...Array(r.length || 1).keys()].map((n) => r[n].transcript).find((t) => welcome(t).hit || listenOn(t).hit) ?? r[0].transcript;
+      if (r.isFinal) fin += best; else tmp += best;
     }
     if (!heard) micNote("voce");
     heard = (fin || tmp).trim();
     $("live").textContent = heard;
+    // "Wake up, daddy's home": mezzo secondo dopo l'ultima parola si parte, senza aspettare che l'iPhone si accorga del silenzio.
+    clearTimeout(early);
+    if (welcome(heard).hit || listenOn(heard).hit) early = setTimeout(() => { try { rec_.stop(); } catch { /* già chiuso */ } }, 600);
   };
   rec_.onerror = (e) => {
     heard = "";
@@ -1245,6 +1288,7 @@ function hear(rec_) {
     setState("idle", msg);
   };
   rec_.onend = () => {
+    clearTimeout(early);
     if (rec && rec !== rec_) return; // una sessione vecchia non deve chiudere quella nuova
     const t = heard;
     rec = null;
@@ -1367,29 +1411,78 @@ function takeFiles() {
 // ---------- Domanda a Jarvis ----------
 // spoken = true se la domanda è arrivata a voce. Di norma Jarvis risponde a voce se gli si parla e per iscritto se gli si
 // scrive; nelle impostazioni si può scegliere "solo a voce" o "solo per iscritto".
-// "Wake up, daddy's home" (anche detto in fretta) fa partire la canzone; con l'opzione attiva parte anche a ogni nuova conversazione.
-const isDaddy = (t) => {
-  const s = t.toLowerCase();
-  const daddy = /\b(daddy|daddi|dady|deddy|deddi|dedi|dadi)(e?s)?\b/.test(s), home = /\b(home|hom|houm|om)\b/.test(s), wake = /\b(wake|weak|weik|uake|ueik)\s*-?\s*(up|ap)\b/.test(s);
-  return (daddy && home) || (wake && daddy);
+// "Wake up, daddy's home" fa partire la canzone e il recap, anche detta male, storpiata dal riconoscimento vocale ("Wake up dese
+// home") o in mezzo a un discorso. Con l'opzione attiva la canzone parte anche a ogni nuova conversazione.
+// Stessa regola del server (supabase/functions/_shared/recap.ts): una prova controlla che siano uguali.
+/*frase*/
+const lev = (a, b) => {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
 };
+const like = (a, list) => Math.max(...list.map((b) => 1 - lev(a, b) / Math.max(a.length, b.length)));
+const WAKE_UP = ["wakeup", "weikap", "weekup", "ueikap", "wecap", "wakeap"], WAKE = /^(wake|weik|weak|waik|wek|ueik|uake|uaik|uek)$/;
+const DADDY_HOME = ["daddyshome", "daddyhome", "daddyishome", "dedisom", "deddisom", "dadishome", "desehome", "daddysom", "dedizom", "daddyssong", "thatishome", "dadishom"];
+const DADDY = ["daddy", "daddys", "deddi", "dedis", "dadis", "dese", "dad", "deddy"], HOME = /^(home|homes|hom|houm|hum|om|oum|som|zom|zoom|song)$/;
+const FILLER = /^(jarvis|ehi|hey|ei|ok|okay|ciao|dai|allora|senti|e|poi|si|no|mi|signore)$/;
+function welcome(text) {
+  const words = text.split(/\s+/).filter(Boolean).slice(0, 80);
+  const t = words.map((w) => w.toLowerCase().normalize("NFD").replace(/[^a-z]/g, ""));
+  const join = (i, n) => t.slice(i, i + n).join("");
+  const best = (i, max, forms) => {
+    let n = 0, score = 0.66;
+    for (let k = 1; k <= max && i + k <= t.length; k++) {
+      const v = like(join(i, k), forms);
+      if (v >= score) {
+        score = v + 1e-9;
+        n = k;
+      }
+    }
+    return n;
+  };
+  const done = (from, to) => {
+    const left = words.filter((_, i) => (i < from || i >= to) && t[i] !== ""), real = left.filter((w) => !FILLER.test(w.toLowerCase().replace(/[^a-zà-ù]/g, "")));
+    return { hit: true, rest: real.length >= 3 ? left.join(" ") : "" };
+  };
+  for (let i = 0; i < t.length; i++) {
+    let up = /^[wuv]/.test(t[i]) ? best(i, 3, WAKE_UP) : 0;
+    if (!up && WAKE.test(t[i])) up = 1;
+    if (up) {
+      for (let j = i + up; j <= Math.min(i + up + 1, t.length - 1); j++) {
+        if (!/^[dt]/.test(t[j])) continue;
+        const n = best(j, 4, DADDY_HOME);
+        if (n) return done(i, j + n);
+        if (t[j].length > 3 ? like(t[j], DADDY) >= 0.6 : t[j] === "dad") return done(i, j + 1);
+      }
+      const h = t.slice(i + up, i + up + 4).findIndex((w) => HOME.test(w));
+      if (h >= 0) return done(i, i + up + h + 1);
+      if (join(i, up) === "wakeup" && t.filter((w) => w && !FILLER.test(w)).length <= up + 1) return done(i, i + up);
+    }
+    if (/^d[ae]dd?(y|i|ie)s?$/.test(t[i])) {
+      for (const n of [1, 2]) if (/^hou?me?s?$/.test(t[i + n] ?? "")) return done(i, i + n + 1);
+    }
+  }
+  return { hit: false, rest: "" };
+}
+/*fine frase*/
 const NEW_TALK = 15 * 60 * 1000; // dopo un quarto d'ora di silenzio è una nuova conversazione
-// Recap: impegni, mail, promemoria e lavori aperti. Lo chiede "recap" e, dopo il saluto, "wake up daddy is home".
-const isRecap = (t) => /^\s*(jarvis[,\s]*)?((fammi|fai|dammi|facciamo)\s+)?(il\s+|un\s+)?(recap|re cap|ri cap|ricap|riccap|recup)(\s+(della giornata|di oggi|giornaliero|del giorno))?[\s.!?]*$/i.test(t);
-const RECAP =
-  "fammi il recap: 1) i miei impegni di oggi in agenda (se la giornata è quasi finita, anche quelli di domani mattina); " +
-  "2) le email non lette davvero importanti, solo mittente e oggetto; " +
-  "3) i promemoria ancora in attesa, prima quelli più vicini; 4) come vanno oggi i miei titoli, in una frase, solo se ne ho di salvati (usa portfolio_list). " +
-  "Per questo recap puoi usare qualche frase in più del solito, ma resta sintetico e naturale da ascoltare. Se una parte è vuota, dillo in poche parole.";
+// Recap: impegni, mail, scadenze e portafoglio in poche frasi. Lo prepara il server, senza modello: arriva in un paio di secondi.
+const isRecap = (t) => /^\s*(jarvis[,\s]*)?((fammi|fai|dammi|facciamo)\s+)?(il\s+|un\s+)?(recap|re cap|ri cap|ricap|riccap|recup)(\s+(della giornata|di oggi|giornaliero|del giorno|veloce|rapido|al volo))*[\s.!?]*$/i.test(t);
 // Comandi per far scrivere ciò che è stato detto a voce.
 const WRITE_ALL = /\b(scriv\w*|mostr\w*|mett\w*|fammi vedere)\b.*\bconversazion\w*/i;
 const WRITE_LAST = /^\s*(jarvis[,\s]*)?(scriv\w*|mostr\w*|fammi vedere)\s+(mi\s+)?(la\s+|l'ultima\s+|quella\s+)?rispost\w*[\s.!?]*$/i;
 const WANTS_TEXT = /\b(in chat|per iscritto|scrivimel[oa]|scrivimi (la |le )?rispost\w*|rispondimi per iscritto)\b/i;
 async function ask(text, spoken, base) {
+  const ears = listenOn(text);
+  if (ears.hit) { if (agent !== "jarvis") setAgent("jarvis"); startEar(ears.rest); return; }
   // Richieste di scrivere ciò che è stato detto: si fanno qui, senza disturbare Jarvis.
   if (WRITE_ALL.test(text)) { showAll(); setState("idle", history.length ? "Ecco la conversazione" : "Non c'è ancora niente da scrivere"); return; }
   if (WRITE_LAST.test(text)) { setState("idle", showLast() ? "Ecco la risposta" : "Non c'è ancora una risposta"); return; }
-  const daddy = isDaddy(text), recap = daddy || isRecap(text), fresh = Date.now() - store.get("lastTalk", 0) > NEW_TALK;
+  const hail = welcome(text), daddy = hail.hit, recap = daddy || isRecap(text), fresh = Date.now() - store.get("lastTalk", 0) > NEW_TALK;
   store.set("lastTalk", Date.now());
   // A voce o per iscritto, mai entrambi. Di norma: a voce se Lei parla, per iscritto se scrive;
   // le impostazioni possono fissarlo; chiedere "scrivimelo" o "in chat" parlando fa rispondere per iscritto.
@@ -1405,12 +1498,23 @@ async function ask(text, spoken, base) {
   const mine = new AbortController();
   ctl = mine;
   let late = false;
+  // Il saluto non aspetta la risposta: dopo i primi secondi della canzone Jarvis comincia già a parlare, e intanto il recap arriva.
+  const card = daddy && voice ? hello() : null;
+  const greet = card && (async () => {
+    await tune;
+    const b = await card;
+    if (!b || ctl !== mine) return false;
+    setState("speaking");
+    music.under();
+    await playVoice(b);
+    return ctl === mine;
+  })().catch(() => false);
   const timer = setTimeout(() => { late = true; mine.abort(); }, 140000); // Borsa e Viaggi possono fare più ricerche di fila
   try {
     const res = await fetch(API, {
       method: "POST",
       headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" },
-      body: JSON.stringify({ text: daddy ? "Wake up, daddy is home! Sono appena rientrato: dammi un breve bentornato e poi " + RECAP : recap ? RECAP[0].toUpperCase() + RECAP.slice(1) : text, agente: recap ? "jarvis" : agent, ...(base ? { base: true } : {}), ...(ON_IPHONE ? { iphone: true } : {}),
+      body: JSON.stringify({ text: daddy ? "Wake up, daddy's home" : recap ? "Fammi il recap" : text, agente: recap ? "jarvis" : agent, ...(base ? { base: true } : {}),
         ...(sent.list.length ? { allegati: sent.list.map(({ nome, tipo, dati, testo }) => ({ nome, ...(testo !== undefined ? { testo } : { tipo, dati }), ...(sent.again ? { seguito: true } : {}) })) } : {}) }),
       signal: mine.signal,
     });
@@ -1419,33 +1523,339 @@ async function ask(text, spoken, base) {
     if (!res.ok) throw new Error("http " + res.status);
     const j = await res.json();
     if (ctl !== mine) return; // fermato da Lei mentre Jarvis pensava
-    const audio = voice ? fetchVoice(j.speech || "") : null; // la voce si prepara intanto, anche durante la canzone
+    // Con il saluto già detto, la voce comincia dal resto. Si prepara intanto, anche durante la canzone.
+    const speech = card && await card ? (j.speech || "").replace(/^\s*Bentornato a casa[^.]*\.\s*/i, "") : j.speech || "";
+    const parts = voice ? voiceParts(speech) : [];
     refreshPages(true); // Jarvis può aver aggiunto o spuntato qualcosa
-    if (tune) { await tune; if (ctl !== mine) return; } // prima i secondi in primo piano, poi Jarvis parla sopra la canzone
+    if (tune) await tune; // prima i secondi in primo piano, poi Jarvis parla sopra la canzone
+    if (greet) await greet;
+    if (ctl !== mine) return;
     const reply = j.testo || j.speech || "";
     log("jarvis", reply, !voice);
     const links = voice ? onlyLinks(reply) : "";
     if (links) add("jarvis", links);
-    // Il pulsante della sveglia si vede sempre, anche quando Jarvis risponde a voce.
-    for (const a of j.actions || []) if (a.kind === "alarm" && isTime(a.time)) log("sveglia", a.time, true);
-    if (!voice) { music.fade(4); setState("idle"); return; }
+    if (!voice) { music.fade(4); setState("idle"); if (hail.rest) ask(hail.rest, spoken); return; }
     setState("speaking");
-    if (tune) Promise.resolve(audio).then(() => { if (state === "speaking") music.under(); });
-    say(j.speech || "", async () => {
-      if (state !== "speaking") return;
+    if (tune && parts.length) parts[0].blob.then(() => { if (state === "speaking") music.under(); });
+    say(speech, async () => {
+      if (hail.rest) { ask(hail.rest, spoken); return; } // "wake up daddy's home e dimmi che tempo fa": ora la seconda parte
       if (!(cfg.loop && j.expect_reply)) { music.fade(4); setState("idle"); return; }
       await music.fade(0.8); // il microfono si riapre solo a musica spenta
       if (state === "speaking") listen(true);
-    }, audio);
+    }, parts);
   } catch (e) {
     if (ctl !== mine && !late) return; // fermato da Lei: nessun messaggio di errore
     music.stop();
+    player.pause();
     setState("idle", late ? "Jarvis ci sta mettendo troppo. Riprovi" : "Non riesco a raggiungere Jarvis. Controlli la connessione");
   } finally {
     clearTimeout(timer);
     if (ctl === mine) ctl = null;
   }
 }
+
+// ---------- Modalità ascolto ----------
+// Jarvis raccoglie in silenzio una conversazione (dal medico, al telefono, in riunione) finché non lo si ferma; poi il server ne
+// ricava gli impegni, li fissa e Jarvis racconta cosa ha capito. Si avvia con il pulsante o dicendo "modalità ascolto"; si ferma con il
+// pulsante, toccando il cervello o dicendo "fine ascolto" / "Jarvis, basta".
+// Stessa regola del server (supabase/functions/_shared/ascolto.ts): una prova controlla che siano uguali.
+/*ascolto*/
+const LISTEN_ON = /\b(modalita? (di )?(l )?ascolt\w*|in ascolto|ascolto|ascoltare|ascolta (bene )?(la|questa|tutta la|tutto|quello che|cio che|quest) ?(conversazione|discorso|telefonata|chiamata|riunione|lezione|visita|diciamo|dico)?)\b/;
+const LISTEN_PRE = /^(jarvis|ok|okay|ehi|hey|allora|senti|dai|per|favore|attiva|attivami|attivare|avvia|avviare|inizia|iniziare|comincia|cominciare|metti|mettiti|mettersi|resta|rimani|stai|vai|entra|passa|parti|partire|accendi|apri|fai|fare|fammi|voglio|vorrei|usa|ora|adesso|in|la|l|nella|alla|con|di|a|ad|un|una|po|attimo|e|poi|puoi|mi|si|signore)$/;
+function listenOn(text) {
+  const raw = text.replace(/[’']/g, "' ").split(/\s+/).filter((w) => /[a-zà-ù]/i.test(w)), t = raw.map((w) => w.toLowerCase().normalize("NFD").replace(/[^a-z]/g, "")), all = t.join(" "), m = all.match(LISTEN_ON);
+  const no = { hit: false, rest: "" };
+  if (!m) return no;
+  const from = all.slice(0, m.index).split(" ").filter(Boolean).length, to = from + m[0].trim().split(" ").length, before = t.slice(0, from), after = t.slice(to);
+  if (!before.every((w) => LISTEN_PRE.test(w)) || /^(non|funzion\w*|serve|che|come|cosa|gia|musica|la|il|un)$/.test(after[0] ?? "")) return no;
+  // "Ascolto" da solo vale come comando solo se è tutta la frase o se c'è un verbo prima ("inizia l'ascolto").
+  if (/^ascolt(o|are)$/.test(m[0]) && !before.some((w) => /^(attiv|avvi|inizi|cominci|mett|parti|accend|fai|vai|entra|passa)/.test(w)) && before.concat(after).some((w) => w !== "jarvis")) return no;
+  if (/^ascolta /.test(m[0]) && !/(conversazione|discorso|telefonata|chiamata|riunione|lezione|visita|diciamo|dico)$/.test(m[0].trim())) return no;
+  const rest = raw.slice(to), real = after.filter((w) => !LISTEN_PRE.test(w) && w !== "grazie");
+  return { hit: true, rest: real.length >= 3 ? rest.join(" ").replace(/' /g, "'") : "" };
+}
+
+// Dove comincia il comando di fine nell'ultima cosa sentita (numero di parole), o -1. Vale solo se è proprio l'ultima cosa detta e se
+// è rivolto a Jarvis: "basta" o "fine" in un discorso qualunque non fermano niente.
+const JARVIS = ["jarvis", "giarvis", "ciarvis", "travis"], END = /^(basta|stop|fine|ferm\w*|finit\w|vai|resoconto|riassunto|riassumi|capito|conclud\w*|chiudi|termina|smett\w*|interrompi|spegni\w*|disattiva)$/;
+function endCommand(text) {
+  const t = text.split(/\s+/).filter(Boolean).map((w) => w.toLowerCase().replace(/^(l|dell|d)['’]/, "").normalize("NFD").replace(/[^a-z]/g, ""));
+  let k = t.length;
+  while (k && (!t[k - 1] || /^(grazie|adesso|ora|pure|signore)$/.test(t[k - 1]))) k--;
+  for (let i = Math.max(0, k - 9); i < k; i++) {
+    if (t[i].length > 4 && like(t[i], JARVIS) >= 0.7) {
+      const said = t.slice(i + 1, k), at = said.findIndex((w) => END.test(w));
+      if (at >= 0 && at <= 5 && said.length - at <= 4 && (said[at] !== "vai" || at === said.length - 1)) return i && /^(ok|okay|ehi|hey|allora|e|grazie)$/.test(t[i - 1]) ? i - 1 : i;
+    }
+    if (/^ascolto$/.test(t[k - 1]) && k - 1 - i <= 4 && /^(fine|basta|stop|ferma|termina|interrompi|disattiva|spegni|chiudi|esci|concludi)$/.test(t[i])) return i;
+  }
+  return -1;
+}
+/*fine ascolto*/
+const EAR_MAX = 95000, EAR_DEAF = 25000; // caratteri raccolti prima di chiudere da soli; silenzio dopo cui si riapre il microfono
+let ear = null, wake = null;
+const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600); return (h ? h + ":" + pad(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ":" + pad(s % 60); };
+const earText = (d) => d.parts.map((p) => `[${hhmm(new Date(p.t))}] ${p.x}`).join("\n");
+const earWords = (d) => d.parts.some((p) => p.w);
+// Tutto resta scritto sul dispositivo mentre si ascolta: se l'app si chiude non si perde nulla. Si cancella appena arriva il resoconto.
+function earSave() { if (ear) store.set("ear", { id: ear.id, from: ear.from, to: Date.now(), parts: ear.cur ? [...ear.parts, { t: ear.curT, x: ear.cur, w: 1 }] : ear.parts }); }
+async function keepAwake(on) {
+  try {
+    if (on && !wake && navigator.wakeLock) {
+      const l = await navigator.wakeLock.request("screen");
+      if (!ear) { l.release(); return; }
+      wake = l;
+      l.addEventListener("release", () => { if (wake === l) wake = null; });
+    } else if (!on && wake) { const l = wake; wake = null; await l.release(); }
+  } catch { /* non supportato: lo schermo si spegne con i suoi tempi */ }
+}
+function startEar(first) {
+  if (!SR) { setState("idle", "Qui il riconoscimento vocale non c'è: la modalità ascolto funziona su iPhone e Mac con Safari"); return; }
+  if (state !== "idle") stopAll();
+  const old = store.get("ear", null), now = Date.now();
+  ear = { id: crypto.randomUUID(), from: old ? old.from : now, parts: old ? old.parts : [], cur: "", curT: now, cont: true, beat: now, down: 0, fails: 0 };
+  if (old) earGap(old.to);
+  if (first) ear.parts.push({ t: now, x: first, w: 1 });
+  document.body.dataset.ear = "1";
+  $("status").setAttribute("aria-live", "off"); // il cronometro non va letto a ogni secondo
+  audioMode("auto");
+  setState("listening", "Un attimo…");
+  net.mode("ear");
+  drawEar();
+  keepAwake(true);
+  ear.tick = setInterval(earTick, 1000);
+  // Se la canzone sta ancora sfumando, prima si spegne: microfono e musica insieme non vanno d'accordo.
+  const me = ear, go = () => { if (ear !== me) return; if (micReady) earOpen(); else warmUp(() => { if (ear === me) earOpen(); }, (r) => earHook(r, me)); };
+  if (music.on()) music.fade(0.2).then(go); else go();
+}
+function earGap(since) {
+  const m = Math.round((Date.now() - since) / 60000);
+  ear.parts.push({ t: Date.now(), x: `(ascolto interrotto per ${m < 1 ? "meno di un minuto" : m === 1 ? "un minuto" : m < 120 ? m + " minuti" : Math.round(m / 60) + " ore"}: qui può mancare una parte)` });
+}
+function earPart() { // le parole sentite finora diventano definitive
+  if (ear.cur.trim()) ear.parts.push({ t: ear.curT, x: ear.cur.trim(), w: 1 });
+  ear.cur = "";
+  earSave();
+}
+function earOpen() {
+  const me = ear;
+  if (!me || me.ending || (document.hidden && IOS)) return;
+  const r = new SR();
+  r.lang = "it-IT";
+  r.interimResults = true;
+  r.continuous = me.cont;
+  earHook(r, me);
+  rec = r;
+  me.beat = Date.now();
+  try { r.start(); } catch { rec = null; earAgain(me); }
+}
+// Il telefono chiude il microfono dopo una pausa o dopo circa un minuto: lo si riapre subito, e con più calma se non parte.
+function earAgain(me) {
+  clearTimeout(me.again);
+  me.again = setTimeout(() => { if (ear === me && !rec) earOpen(); }, me.fails ? Math.min(5000, 300 * 2 ** me.fails) : 60);
+}
+function earHook(r, me) {
+  const t0 = Date.now();
+  let got = false;
+  r.onstart = () => {
+    micOpen = true;
+    if (me.down && Date.now() - me.down > 15000) earGap(me.down);
+    me.down = 0;
+  };
+  r.onresult = (e) => {
+    if (ear !== me) return;
+    // Alcune versioni ripetono nei risultati nuovi anche il testo di quelli vecchi: in quel caso si tiene solo l'ultimo.
+    let all = "";
+    for (const x of e.results) { const w = x[0].transcript.trim(); all = all && w.toLowerCase().startsWith(all.toLowerCase()) ? w : (all + " " + w).trim(); }
+    if (!all) return;
+    got = true; me.fails = 0; me.down = 0; me.beat = Date.now();
+    earHeard(all);
+  };
+  r.onerror = (e) => {
+    if (ear !== me || (e.error !== "not-allowed" && e.error !== "service-not-allowed") || micOpen) return;
+    parkEar();
+    setState("idle", MIC_DENIED);
+  };
+  r.onend = () => {
+    if (rec !== r) return;
+    rec = null;
+    if (ear !== me) return;
+    earPart();
+    if (me.ending) { me.ending(); return; }
+    if (!me.down) me.down = Date.now();
+    me.fails = got || Date.now() - t0 > 3000 ? 0 : me.fails + 1;
+    earAgain(me);
+  };
+}
+function earHeard(all) {
+  const old = ear.cur, n = Math.min(60, all.length, old.length);
+  // Dopo una pausa l'iPhone a volte ricomincia da capo e cancella ciò che aveva sentito: le parole di prima si mettono da parte.
+  if (old.length > 20 && all.length < old.length * 0.6 && like(all.slice(0, n).toLowerCase(), [old.slice(0, n).toLowerCase()]) < 0.6) earPart();
+  if (!ear.cur) ear.curT = Date.now();
+  ear.cur = all;
+  $("live").textContent = all.length > 90 ? "…" + all.slice(-88).replace(/^\S*\s/, "") : all;
+  if (Date.now() - (ear.saved || 0) > 3000) { ear.saved = Date.now(); earSave(); }
+  // "Fine ascolto" detto per ultimo: si aspetta un secondo, nel caso la frase continui.
+  clearTimeout(ear.stop);
+  if (endCommand(earTail()) >= 0) ear.stop = setTimeout(endEar, 1100);
+}
+const earTail = () => (ear.parts.filter((p) => p.w).slice(-1).map((p) => p.x).join(" ") + " " + ear.cur).trim();
+function earTick() {
+  const me = ear, now = Date.now();
+  $("status").textContent = me.down && now - me.down > 4000 ? "Il microfono si è fermato: provo a riaprirlo…" : `In ascolto · ${clock(now - me.from)} · tocchi per finire`;
+  if (me.parts.reduce((n, p) => n + p.x.length + 9, me.cur.length) > EAR_MAX) { endEar(); return; }
+  // Silenzio lungo, oppure microfono bloccato senza avvisare (capita su iPhone): se ne apre uno nuovo, nell'altro modo se questo non ha sentito nulla.
+  if (rec && !me.ending && micReady && now - me.beat > EAR_DEAF) {
+    const r = rec;
+    if (!me.cur) me.cont = !me.cont;
+    r.onend = r.onresult = r.onerror = null;
+    rec = null;
+    earPart();
+    try { r.abort(); } catch { /* già chiuso */ }
+    me.beat = now;
+    clearTimeout(me.again);
+    me.again = setTimeout(() => { if (ear === me && !rec) earOpen(); }, 450);
+  }
+}
+function earOff() {
+  const me = ear;
+  ear = null;
+  clearInterval(me.tick); clearTimeout(me.again); clearTimeout(me.stop);
+  delete document.body.dataset.ear;
+  $("status").setAttribute("aria-live", "polite");
+  $("live").textContent = "";
+  if (rec) { const r = rec; rec = null; try { r.abort(); } catch { /* già fermo */ } }
+  keepAwake(false);
+}
+// Fermato da qualcos'altro (cambio di agente, Esc): resta salvato e si può riprendere.
+function parkEar() {
+  if (!ear) return;
+  earPart();
+  if (!earWords(ear)) store.set("ear", null);
+  earOff();
+  drawEar();
+}
+async function endEar() {
+  const me = ear;
+  if (!me || me.ending) return;
+  clearTimeout(me.stop); clearTimeout(me.again);
+  $("status").textContent = "Un attimo…";
+  await new Promise((ok) => { // il telefono consegna le ultime parole appena si chiude il microfono
+    me.ending = ok;
+    if (!rec) { ok(); return; }
+    setTimeout(ok, 1200);
+    try { rec.stop(); } catch { ok(); }
+  });
+  if (ear !== me) return;
+  earPart();
+  // Il comando di fine non fa parte della conversazione; può essere a cavallo delle ultime due parti.
+  const last = me.parts.filter((p) => p.w).slice(-2), text = last.map((p) => p.x).join(" "), at = endCommand(text);
+  if (at >= 0) {
+    const keep = text.split(/\s+/).slice(0, at).join(" ").replace(/[\s,;]+$/, "");
+    me.parts = me.parts.filter((p) => !last.includes(p));
+    if (keep) me.parts.push({ t: last[0].t, x: keep, w: 1 });
+  }
+  const heard = earWords(me);
+  if (heard) earSave(); else store.set("ear", null);
+  earOff();
+  setState("idle", heard ? "" : "Non ho sentito nulla");
+  drawEar();
+  if (heard) sendEar();
+}
+// Manda la conversazione a Jarvis. Con lo stesso id il server non rifà il lavoro due volte: se la connessione cade si può richiedere la risposta.
+async function sendEar(quiet) {
+  const d = store.get("ear", null);
+  if (!d || ear || state === "thinking") return;
+  if (!cfg.token) { showSetup(); return; }
+  if (state !== "idle") stopAll();
+  if (agent !== "jarvis") setAgent("jarvis");
+  const mine = new AbortController();
+  ctl = mine;
+  setState("thinking", "Preparo il resoconto… (tocchi per fermare)");
+  store.set("ear", { ...d, sent: true });
+  drawEar();
+  let slow = 0;
+  try {
+    for (let n = 0; ; n++) {
+      clearTimeout(slow);
+      slow = setTimeout(() => mine.abort(), 145000);
+      const res = await fetch(API, {
+        method: "POST",
+        headers: { authorization: "Bearer " + cfg.token, "content-type": "application/json" },
+        body: JSON.stringify({ ascolto: { id: d.id, inizio: new Date(d.from).toISOString(), fine: new Date(d.to).toISOString(), testo: earText(d) } }),
+        signal: mine.signal,
+      });
+      if (res.status === 401) { setState("idle", "Codice non valido: scriva /app a Jarvis su Telegram"); showSetup(); return; }
+      if (res.status === 202 && n < 40) { await new Promise((ok) => setTimeout(ok, 5000)); if (ctl !== mine) return; continue; }
+      const j = await res.json().catch(() => null);
+      if (ctl !== mine) return;
+      if (!res.ok || !j || !j.testo) { // non riuscito: il prossimo tentativo è un lavoro nuovo
+        store.set("ear", { ...d, id: crypto.randomUUID() });
+        setState("idle", (j && j.error) || "Non sono riuscito a preparare il resoconto. La conversazione è salvata: riprovi");
+        return;
+      }
+      store.set("ear", null);
+      store.set("lastTalk", Date.now());
+      // Parla solo adesso. Se l'app è stata appena riaperta l'iPhone non lo lascia parlare senza un tocco: allora scrive.
+      const voice = TTS && cfg.reply !== "testo" && !quiet && playerReady;
+      log("me", `Modalità ascolto, dalle ${hhmm(new Date(d.from))} alle ${hhmm(new Date(d.to))}`, !voice);
+      log("jarvis", j.testo, !voice);
+      refreshPages(true); // l'appuntamento appena fissato compare nella pagina del calendario
+      if (!voice) { setState("idle"); return; }
+      setState("speaking");
+      say(j.speech, () => { if (cfg.loop && j.expect_reply) listen(true); else setState("idle"); });
+      return;
+    }
+  } catch {
+    if (ctl === mine) setState("idle", "La connessione è caduta: la conversazione è salvata, tocchi Resoconto per riprovare");
+  } finally {
+    clearTimeout(slow);
+    if (ctl === mine) ctl = null;
+    drawEar();
+  }
+}
+const EAR_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 4-4 5-4 8a3.5 3.5 0 0 1-6.6 1.6"/><path d="M9.5 9.5a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1.4-1.5 2.5"/></svg>';
+function drawEar() {
+  const pill = (label, fn, cls = "") => el("button", { class: "pill " + cls, type: "button", on: { click: () => { unlock(); fn(); } } }, label);
+  // Scartare chiede un secondo tocco.
+  const drop = () => {
+    let sure = 0;
+    const b = pill("Scarta", () => {
+      if (!sure) { b.textContent = "Sicuro?"; b.classList.add("sure"); sure = setTimeout(() => { sure = 0; b.textContent = "Scarta"; b.classList.remove("sure"); }, 3500); return; }
+      clearTimeout(sure);
+      if (ear) earOff();
+      store.set("ear", null);
+      setState("idle", "Conversazione scartata");
+      drawEar();
+    });
+    return b;
+  };
+  const d = store.get("ear", null), box = $("ear");
+  if (ear) { box.replaceChildren(pill("Fine ascolto", endEar, "main"), drop()); return; }
+  if (state === "thinking" && d) { box.replaceChildren(); return; }
+  if (d) {
+    box.replaceChildren(el("p", {}, `Ascolto delle ${hhmm(new Date(d.from))} ${d.sent ? "in attesa del resoconto" : "rimasto a metà"}`), pill("Resoconto", () => sendEar(), "main"), ...(d.sent ? [] : [pill("Riprendi", () => startEar())]), drop());
+    return;
+  }
+  const b = pill("Ascolto", () => { if (!cfg.token) { showSetup(); return; } if (agent !== "jarvis") setAgent("jarvis"); startEar(); });
+  b.insertAdjacentHTML("afterbegin", EAR_ICON);
+  b.setAttribute("aria-label", "Modalità ascolto: raccolgo la conversazione e alla fine faccio il resoconto");
+  box.replaceChildren(...(SR && agent === "jarvis" ? [b] : []));
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { if (ear) { ear.away = Date.now(); earSave(); } return; }
+  if (!ear) { const d = store.get("ear", null); if (d && d.sent && state === "idle") sendEar(!playerReady); return; }
+  // Con lo schermo spento o in un'altra app l'iPhone chiude il microfono: al ritorno se ne apre uno nuovo e si segna il buco.
+  const me = ear, gone = Date.now() - (me.away || Date.now());
+  keepAwake(true);
+  if (!IOS || me.ending) { if (!rec) earAgain(me); return; }
+  if (rec) { const r = rec; r.onend = r.onresult = r.onerror = null; rec = null; try { r.abort(); } catch { /* già chiuso */ } }
+  earPart();
+  me.down = 0; me.fails = 0; me.beat = Date.now();
+  if (gone > 5000) earGap(me.away);
+  clearTimeout(me.again);
+  me.again = setTimeout(() => { if (ear === me && !rec) earOpen(); }, 500);
+});
 
 // ---------- Agenti ----------
 // Jarvis coordina tutto; Borsa e Viaggi sono lo stesso Jarvis concentrato su un argomento (lo decide il server).
@@ -2425,6 +2835,7 @@ function setAgent(id) {
   net.shape(id);
   setState("idle");
   drawMenu();
+  drawEar();
   mountPages();
   goTo(1, true);
 }
@@ -2456,6 +2867,7 @@ $("setupForm").addEventListener("submit", (e) => {
 $("orb").addEventListener("click", () => {
   unlock();
   if (!cfg.token) { showSetup(); return; }
+  if (ear) { endEar(); return; }
   // Secondo tocco: stop. Microfono spento, risposta in arrivo ignorata, voce interrotta.
   if (state === "listening" || state === "thinking") { stopAll("Fermato. Tocchi per parlare"); return; }
   if (state === "speaking") { stopAll(); return; }
@@ -2472,6 +2884,8 @@ $("form").addEventListener("submit", (e) => {
   $("text").value = "";
   fit();
   if (!keyboard.matches) $("text").blur();
+  // Durante l'ascolto Jarvis non risponde: ciò che si scrive diventa un appunto della conversazione.
+  if (ear) { earPart(); ear.parts.push({ t: Date.now(), x: `(appunto scritto dall'utente: ${t})`, w: 1 }); earSave(); add("me", t); return; }
   if (state === "speaking" || state === "listening") stopAll();
   const base = !!basePrefix && t.startsWith(basePrefix);
   basePrefix = "";
@@ -2554,6 +2968,7 @@ function songInfo(msg) {
   $("songInfo").textContent = msg || (music.has() ? "Canzone caricata: " + music.name : "Nessuna canzone caricata: prema «Carica la canzone» e scelga il file.");
   $("trySong").disabled = !music.has();
 }
+if (cfg.token && music.has()) setTimeout(() => hello(), 4000); // il saluto si prepara una volta sola per ogni voce
 $("pickSong").addEventListener("click", () => { unlock(); $("songFile").click(); });
 $("songFile").addEventListener("change", async (e) => {
   const f = e.target.files && e.target.files[0];
@@ -2568,12 +2983,14 @@ $("trySong").addEventListener("click", () => {
   $("settings").hidden = true;
   if (state !== "idle") stopAll();
   setState("thinking", "♪ " + music.name + " (tocchi per fermare)");
-  music.start().then(() => {
+  const card = hello();
+  music.start().then(async () => {
+    const b = await card;
     if (state !== "thinking") return;
-    const text = "Bentornato a casa, signore. Questa è la mia voce con la canzone in sottofondo.", audio = fetchVoice(text);
     setState("speaking");
-    audio.then(() => { if (state === "speaking") music.under(); });
-    say(text, () => { music.fade(4); setState("idle"); }, audio);
+    music.under();
+    const text = "Questa è la mia voce, con la canzone in sottofondo.";
+    say(text, () => { music.fade(4); setState("idle"); }, [...(b ? [{ text: HELLO, blob: Promise.resolve(b) }] : []), ...voiceParts(text)]);
   });
 });
 $("try").addEventListener("click", () => {
@@ -2620,6 +3037,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { ch
 // Calendario e quotazioni sempre aggiornati: mentre la pagina è aperta si rileggono ogni minuto.
 setInterval(() => { if (!document.hidden) for (const side of ["left", "right"]) if (seen[side] && live[side] && ["oggi", "borsamail", "investimenti", "mercato"].includes(live[side].id)) live[side].load(false); }, 60000);
 drawMenu();
+drawEar();
 mountPages();
 setState("idle", SR ? LABELS.idle : "Tocchi il campo in basso e usi il microfono della tastiera");
 goTo(1, true);
