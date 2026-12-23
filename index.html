@@ -272,7 +272,9 @@ form.bar button{flex:none;width:46px;height:46px;padding:0;border:0;border-radiu
       <input id="songFile" type="file" accept="audio/*,.mp3,.m4a" hidden>
     </div>
     <label class="check"><input id="intro" type="checkbox"> All'inizio di ogni conversazione parte la canzone</label>
-    <p class="hint">Dicendo «Wake up, daddy is home» parte sempre, poi sfuma e Jarvis fa il recap: impegni di oggi, mail importanti, promemoria e lavori ancora aperti. Il recap lo fa anche se gli dice «recap». La canzone resta salvata solo su questo dispositivo, non su GitHub.</p>
+    <label for="bed" style="display:block;margin-top:12px">Volume della canzone sotto la voce</label>
+    <input id="bed" type="range" min="0.06" max="0.6" step="0.02">
+    <p class="hint">Dicendo «Wake up, daddy's home» parte sempre: due secondi a tutto volume, poi resta in sottofondo mentre Jarvis fa il recap di impegni, mail, promemoria e azioni. Il recap lo fa anche se gli dice «recap». La canzone resta salvata solo su questo dispositivo, non su GitHub.</p>
     <div class="row">
       <button class="btn main" id="try" type="button">Prova la voce</button>
       <button class="btn" id="close" type="button">Chiudi</button>
@@ -285,13 +287,13 @@ form.bar button{flex:none;width:46px;height:46px;padding:0;border:0;border-radiu
 <script>
 {
 const API = "https://fftvdylvbnjbgilefchl.supabase.co/functions/v1/telegram-webhook/voce";
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("jarvis." + k, JSON.stringify(v)); } catch { /* memoria non disponibile */ } },
 };
-const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 0.95), pitch: store.get("pitch", 0.82), loop: store.get("loop", true), palette: store.get("palette", "aurora"), reply: store.get("reply", "auto"), intro: store.get("intro", false), engine: store.get("engine", "server"), svoice: store.get("svoice", "Charon"), pageLeft: store.get("posL", store.get("sideR", "")), pageRight: store.get("posR", store.get("sideL", "")) };
+const cfg = { token: store.get("token", ""), voice: store.get("voice", ""), rate: store.get("rate", 0.95), pitch: store.get("pitch", 0.82), loop: store.get("loop", true), palette: store.get("palette", "aurora"), reply: store.get("reply", "auto"), intro: store.get("intro", false), bed: store.get("bed", 0.2), engine: store.get("engine", "server"), svoice: store.get("svoice", "Charon"), pageLeft: store.get("posL", store.get("sideR", "")), pageRight: store.get("posR", store.get("sideL", "")) };
 // Versione 2 della voce: più grave, calma e posata. Una volta sola si riparte dalla nuova scelta automatica.
 if (!store.get("voice2", false)) { cfg.voice = ""; cfg.rate = 0.95; cfg.pitch = 0.82; store.set("voice", ""); store.set("rate", 0.95); store.set("pitch", 0.82); store.set("voice2", true); }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -909,9 +911,11 @@ function waitVoices(tries = 16) {
 
 // ---------- Musica d'ingresso ----------
 // La canzone la carica Lei dalle impostazioni e resta salvata solo su questo dispositivo (nel browser),
-// non sul sito: GitHub Pages è pubblico. Si suona l'inizio, si sfuma, e intanto il cervello va a tempo.
+// non sul sito: GitHub Pages è pubblico. Parte a tutto volume, dopo due secondi si abbassa e resta sotto la voce di Jarvis
+// fino alla fine della risposta; intanto il cervello va a tempo.
 const music = (() => {
-  let ac = null, buf = null, src = null, gain = null, an = null, raf = 0, done = null;
+  let ac = null, buf = null, cur = null, raf = 0;
+  const SOLO = 2, WAIT = 0.42; // secondi in primo piano; volume mentre Jarvis prepara la risposta
   let name = store.get("introName", "");
   const idb = () => new Promise((ok, ko) => {
     const r = indexedDB.open("jarvis-files", 1);
@@ -944,11 +948,11 @@ const music = (() => {
   }
   // Segue i bassi: a ogni colpo il cervello si accende tutto.
   function follow() {
-    const data = new Uint8Array(an.frequencyBinCount);
+    const me = cur, data = new Uint8Array(me.an.frequencyBinCount);
     let avg = 0, last = 0;
     const step = () => {
-      if (!an) return;
-      an.getByteFrequencyData(data);
+      if (cur !== me) return;
+      me.an.getByteFrequencyData(data);
       let e = 0;
       for (let i = 1; i < 8; i++) e += data[i];
       e /= 7 * 255;
@@ -960,11 +964,22 @@ const music = (() => {
     };
     step();
   }
-  function finish() {
+  function finish(me) {
+    if (!me || me.over) return;
+    me.over = true;
+    me.solo();
+    me.ended();
+    if (cur !== me) return;
     cancelAnimationFrame(raf);
-    an = null; src = null; gain = null;
+    cur = null;
     net.rock(false);
-    if (done) { const d = done; done = null; d(); }
+  }
+  // Volume da adesso a `to` in `secs` secondi, senza scatti.
+  function ramp(param, to, secs) {
+    const t = ac.currentTime, now = param.value;
+    param.cancelScheduledValues(t);
+    param.setValueAtTime(now, t);
+    param.linearRampToValueAtTime(to, t + secs);
   }
   return {
     get name() { return name; },
@@ -978,41 +993,52 @@ const music = (() => {
       buf = b; name = file.name.replace(/\.[a-z0-9]+$/i, "");
       store.set("introName", name);
     },
-    // Suona i primi secondi e sfuma; la promessa si risolve quando la musica è finita (o fermata).
-    async play(seconds = 15) {
+    // Fa partire la canzone. La promessa si risolve quando i primi secondi in primo piano sono finiti (o se non può suonare).
+    async start() {
       const b = await ready(), c = context();
       if (!b || !c) return;
       audioMode("playback");
-      if (c.state === "suspended") { try { await c.resume(); } catch { /* nessun audio */ } }
-      this.stop();
-      src = c.createBufferSource();
-      src.buffer = b;
-      gain = c.createGain();
-      an = c.createAnalyser();
-      an.fftSize = 512;
-      src.connect(gain); gain.connect(an); an.connect(c.destination);
-      const t0 = c.currentTime + 0.05, end = Math.min(seconds, b.duration), fade = 3;
-      gain.gain.setValueAtTime(1, t0);
-      gain.gain.setValueAtTime(1, t0 + end - fade);
-      gain.gain.linearRampToValueAtTime(0.0001, t0 + end);
-      const me = src;
-      me.onended = () => { if (src === me) finish(); };
-      me.start(t0);
-      me.stop(t0 + end + 0.05);
+      if (c.state !== "running") { try { await c.resume(); } catch { /* nessun audio */ } }
+      this.fade(0.25);
+      const me = { over: false, talk: false };
+      const solo = new Promise((ok) => { me.solo = ok; });
+      me.done = new Promise((ok) => { me.ended = ok; });
+      me.src = c.createBufferSource();
+      me.src.buffer = b;
+      me.an = c.createAnalyser(); // prima del volume: il cervello va a tempo anche quando la musica è bassa
+      me.an.fftSize = 512;
+      me.eq = c.createBiquadFilter(); // sotto la voce si scavano un po' le frequenze del parlato, così si sentono bene entrambe
+      me.eq.type = "peaking"; me.eq.frequency.value = 2200; me.eq.Q.value = 0.7; me.eq.gain.value = 0;
+      me.gain = c.createGain();
+      me.src.connect(me.an); me.an.connect(me.eq); me.eq.connect(me.gain); me.gain.connect(c.destination);
+      me.src.onended = () => finish(me);
+      cur = me;
+      me.src.start();
       net.rock(true);
       follow();
-      return new Promise((ok) => { done = ok; });
+      setTimeout(() => { if (!me.over && !me.talk && !me.out) ramp(me.gain.gain, WAIT, 0.8); me.solo(); }, SOLO * 1000);
+      return solo;
     },
-    stop() {
-      if (!src) return;
-      try {
-        const c = context(), t = c.currentTime;
-        gain.gain.cancelScheduledValues(t);
-        gain.gain.setValueAtTime(gain.gain.value, t);
-        gain.gain.linearRampToValueAtTime(0.0001, t + 0.25);
-        src.stop(t + 0.3);
-      } catch { finish(); }
+    // Jarvis comincia a parlare: la canzone scende al volume scelto nelle impostazioni.
+    under() {
+      if (!cur || cur.out) return;
+      cur.talk = true;
+      ramp(cur.gain.gain, cfg.bed, 0.5);
+      ramp(cur.eq.gain, -8, 0.5);
     },
+    // Sfuma e si ferma. La promessa si risolve a musica finita.
+    fade(secs) {
+      const me = cur;
+      if (!me) return Promise.resolve();
+      if (!me.out || secs < me.out) {
+        me.out = secs;
+        try { ramp(me.gain.gain, 0.0001, secs); me.src.stop(ac.currentTime + secs + 0.05); } catch { finish(me); }
+        setTimeout(() => finish(me), secs * 1000 + 400); // se l'iPhone ha sospeso l'audio, la fine non arriverebbe mai
+      }
+      return me.done;
+    },
+    stop() { this.fade(0.25); },
+    on: () => !!cur,
   };
 })();
 
@@ -1125,6 +1151,51 @@ function stopAll(msg) {
 }
 
 // ---------- Ascolto ----------
+// iPhone: la prima sessione del microfono dopo l'apertura resta sorda, perché parte insieme ai suoni muti che sbloccano
+// la voce (vedi unlock): si accende ma non sente nulla, e dalla seconda in poi funziona. La prima si usa quindi solo per
+// preparare: si chiude da sola appena è partita e si apre quella vera. "La ascolto" compare solo con quella vera.
+const IOS = /iPhone|iPod|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let micReady = !IOS, micOpen = false;
+// Tempi dell'ultimo ascolto, in millisecondi dal tocco: si leggono nelle impostazioni, per capire dove si ferma se si ferma.
+const micTimes = { t: 0, list: [] };
+function micNote(what) {
+  if (what === "tocco") { micTimes.t = performance.now(); micTimes.list = []; }
+  if (micTimes.list.length < 12) micTimes.list.push(what + " " + Math.round(performance.now() - micTimes.t));
+}
+function warmUp(then) {
+  const r = new SR();
+  let timer = 0, over = false;
+  rec = r;
+  r.lang = "it-IT";
+  r.interimResults = true;
+  r.continuous = false;
+  const go = () => {
+    if (over) return;
+    over = true;
+    micReady = true;
+    clearTimeout(timer);
+    if (rec === r) { rec = null; then(); } // se nel frattempo Lei ha fermato tutto, non si riparte
+  };
+  r.onstart = () => { // con il permesso già dato: se l'iPhone lo sta chiedendo, si aspetta la risposta
+    micReady = micOpen = true;
+    micNote("prova");
+    timer = setTimeout(() => {
+      try { r.abort(); } catch { /* già chiusa */ }
+      timer = setTimeout(go, 450); // a volte la sessione sorda non avvisa nemmeno di essersi chiusa
+    }, 600);
+  };
+  r.onend = () => { clearTimeout(timer); timer = setTimeout(go, 150); };
+  r.onerror = (e) => {
+    if (e.error !== "not-allowed" && e.error !== "service-not-allowed") return;
+    over = true;
+    clearTimeout(timer);
+    if (rec === r) { rec = null; setState("idle", MIC_DENIED); }
+  };
+  // Se invece sente già, è lei quella vera: non si perde nemmeno una parola.
+  r.onresult = (e) => { over = true; clearTimeout(timer); if (rec !== r) return; setState("listening"); hear(r); r.onresult(e); };
+  try { r.start(); setState("listening", "Un attimo…"); } catch { rec = null; setState("idle"); }
+}
+const MIC_DENIED = "Microfono non consentito: lo autorizzi e attivi Dettatura (Impostazioni › Generali › Tastiera)";
 function listen(again) {
   if (!SR) {
     setState("idle", "Qui il riconoscimento vocale non c'è: tocchi il campo in basso e usi il microfono della tastiera");
@@ -1133,28 +1204,48 @@ function listen(again) {
   }
   heard = "";
   audioMode("auto");
+  if (music.on()) { // microfono e musica insieme non vanno d'accordo: prima si spegne la canzone
+    setState("listening", "Un attimo…");
+    music.fade(0.2).then(() => { if (state === "listening" && !rec) listen(again); });
+    return;
+  }
+  if (!micReady) { warmUp(() => listen(again)); return; }
   rec = new SR();
   rec.lang = "it-IT";
   rec.interimResults = true;
   rec.continuous = false;
-  rec.onresult = (e) => {
+  rec.onstart = () => { micOpen = true; micNote("ascolto"); };
+  hear(rec);
+  try {
+    rec.start();
+    setState("listening");
+  } catch {
+    rec = null;
+    setState("idle", again ? "Tocchi per rispondere" : LABELS.idle);
+  }
+}
+// Cosa fare con quello che il microfono sente.
+function hear(rec_) {
+  rec_.onresult = (e) => {
     let fin = "", tmp = "";
     for (let k = 0; k < e.results.length; k++) {
       const r = e.results[k];
       if (r.isFinal) fin += r[0].transcript; else tmp += r[0].transcript;
     }
+    if (!heard) micNote("voce");
     heard = (fin || tmp).trim();
     $("live").textContent = heard;
   };
-  rec.onerror = (e) => {
+  rec_.onerror = (e) => {
     heard = "";
     if (e.error === "aborted" || state !== "listening") return;
     const msg = e.error === "not-allowed" || e.error === "service-not-allowed"
-      ? "Microfono non consentito: lo autorizzi e attivi Dettatura (Impostazioni › Generali › Tastiera)"
+      ? micOpen ? LABELS.idle : MIC_DENIED // se si era già aperto, il permesso c'è: basta un altro tocco
       : e.error === "no-speech" ? "Non ho sentito nulla. Tocchi per riprovare" : "Non ho capito bene. Tocchi per riprovare";
     setState("idle", msg);
   };
-  rec.onend = () => {
+  rec_.onend = () => {
+    if (rec && rec !== rec_) return; // una sessione vecchia non deve chiudere quella nuova
     const t = heard;
     rec = null;
     $("live").textContent = "";
@@ -1163,13 +1254,6 @@ function listen(again) {
     if (/^\s*(stop|basta|fermati|ferma|zitto|annulla)\s*[.!]*\s*$/i.test(t)) { stopAll("Fermato. Tocchi per parlare"); return; }
     if (t) ask(t, true); else setState("idle");
   };
-  try {
-    rec.start();
-    setState("listening");
-  } catch {
-    rec = null;
-    setState("idle", again ? "Tocchi per rispondere" : LABELS.idle);
-  }
 }
 
 // ---------- Casella di testo e allegati ----------
@@ -1283,10 +1367,10 @@ function takeFiles() {
 // ---------- Domanda a Jarvis ----------
 // spoken = true se la domanda è arrivata a voce. Di norma Jarvis risponde a voce se gli si parla e per iscritto se gli si
 // scrive; nelle impostazioni si può scegliere "solo a voce" o "solo per iscritto".
-// "Wake up, daddy is home" (anche detto in fretta) fa partire la canzone; con l'opzione attiva parte anche a ogni nuova conversazione.
+// "Wake up, daddy's home" (anche detto in fretta) fa partire la canzone; con l'opzione attiva parte anche a ogni nuova conversazione.
 const isDaddy = (t) => {
   const s = t.toLowerCase();
-  const daddy = /\b(daddy|daddi|dady|deddy|deddi|dedi|dadi)\b/.test(s), home = /\b(home|hom|houm|om)\b/.test(s), wake = /\b(wake|weak|weik|uake|ueik)\s*-?\s*(up|ap)\b/.test(s);
+  const daddy = /\b(daddy|daddi|dady|deddy|deddi|dedi|dadi)(e?s)?\b/.test(s), home = /\b(home|hom|houm|om)\b/.test(s), wake = /\b(wake|weak|weik|uake|ueik)\s*-?\s*(up|ap)\b/.test(s);
   return (daddy && home) || (wake && daddy);
 };
 const NEW_TALK = 15 * 60 * 1000; // dopo un quarto d'ora di silenzio è una nuova conversazione
@@ -1316,7 +1400,7 @@ async function ask(text, spoken, base) {
   log("me", text, !voice || pics.length > 0, pics);
   setState("thinking");
   const song = music.has() && (daddy || (cfg.intro && fresh));
-  const tune = song ? music.play(15) : null;
+  const tune = song ? music.start() : null;
   if (song) $("status").textContent = "♪ " + music.name + " (tocchi per fermare)";
   const mine = new AbortController();
   ctl = mine;
@@ -1330,25 +1414,28 @@ async function ask(text, spoken, base) {
         ...(sent.list.length ? { allegati: sent.list.map(({ nome, tipo, dati, testo }) => ({ nome, ...(testo !== undefined ? { testo } : { tipo, dati }), ...(sent.again ? { seguito: true } : {}) })) } : {}) }),
       signal: mine.signal,
     });
-    if (res.status === 401) { setState("idle", "Codice non valido: scriva /app a Jarvis su Telegram"); showSetup(); return; }
+    if (res.status === 401) { music.stop(); setState("idle", "Codice non valido: scriva /app a Jarvis su Telegram"); showSetup(); return; }
     if (res.status === 400) { const why = (await res.json().catch(() => null))?.error; lastFiles = null; if (ctl === mine) { music.stop(); setState("idle", why || "Richiesta non valida"); } return; }
     if (!res.ok) throw new Error("http " + res.status);
     const j = await res.json();
     if (ctl !== mine) return; // fermato da Lei mentre Jarvis pensava
     const audio = voice ? fetchVoice(j.speech || "") : null; // la voce si prepara intanto, anche durante la canzone
     refreshPages(true); // Jarvis può aver aggiunto o spuntato qualcosa
-    if (tune) { await tune; if (ctl !== mine) return; } // Jarvis parla quando la canzone è sfumata
+    if (tune) { await tune; if (ctl !== mine) return; } // prima i secondi in primo piano, poi Jarvis parla sopra la canzone
     const reply = j.testo || j.speech || "";
     log("jarvis", reply, !voice);
     const links = voice ? onlyLinks(reply) : "";
     if (links) add("jarvis", links);
     // Il pulsante della sveglia si vede sempre, anche quando Jarvis risponde a voce.
     for (const a of j.actions || []) if (a.kind === "alarm" && isTime(a.time)) log("sveglia", a.time, true);
-    if (!voice) { setState("idle"); return; }
+    if (!voice) { music.fade(4); setState("idle"); return; }
     setState("speaking");
-    say(j.speech || "", () => {
+    if (tune) Promise.resolve(audio).then(() => { if (state === "speaking") music.under(); });
+    say(j.speech || "", async () => {
       if (state !== "speaking") return;
-      if (cfg.loop && j.expect_reply) listen(true); else setState("idle");
+      if (!(cfg.loop && j.expect_reply)) { music.fade(4); setState("idle"); return; }
+      await music.fade(0.8); // il microfono si riapre solo a musica spenta
+      if (state === "speaking") listen(true);
     }, audio);
   } catch (e) {
     if (ctl !== mine && !late) return; // fermato da Lei: nessun messaggio di errore
@@ -2372,6 +2459,7 @@ $("orb").addEventListener("click", () => {
   // Secondo tocco: stop. Microfono spento, risposta in arrivo ignorata, voce interrotta.
   if (state === "listening" || state === "thinking") { stopAll("Fermato. Tocchi per parlare"); return; }
   if (state === "speaking") { stopAll(); return; }
+  micNote("tocco");
   listen(false);
 });
 
@@ -2404,6 +2492,7 @@ $("gear").addEventListener("click", () => {
   $("onlyVoice").checked = cfg.reply === "voce";
   $("onlyText").checked = cfg.reply === "testo";
   $("intro").checked = cfg.intro;
+  $("bed").value = String(cfg.bed);
   songInfo();
   drawPageChoice();
   $("settings").hidden = false;
@@ -2459,6 +2548,7 @@ async function serverInfo() {
 }
 $("engine").addEventListener("change", (e) => { cfg.engine = e.target.value; store.set("engine", cfg.engine); voiceBoxes(); });
 $("svoice").addEventListener("change", (e) => { cfg.svoice = e.target.value; store.set("svoice", cfg.svoice); });
+$("bed").addEventListener("input", (e) => { cfg.bed = Number(e.target.value); store.set("bed", cfg.bed); if (state === "speaking") music.under(); });
 $("intro").addEventListener("change", (e) => { cfg.intro = e.target.checked; store.set("intro", cfg.intro); });
 function songInfo(msg) {
   $("songInfo").textContent = msg || (music.has() ? "Canzone caricata: " + music.name : "Nessuna canzone caricata: prema «Carica la canzone» e scelga il file.");
@@ -2478,7 +2568,13 @@ $("trySong").addEventListener("click", () => {
   $("settings").hidden = true;
   if (state !== "idle") stopAll();
   setState("thinking", "♪ " + music.name + " (tocchi per fermare)");
-  music.play(15).then(() => { if (state === "thinking") setState("idle"); });
+  music.start().then(() => {
+    if (state !== "thinking") return;
+    const text = "Bentornato a casa, signore. Questa è la mia voce con la canzone in sottofondo.", audio = fetchVoice(text);
+    setState("speaking");
+    audio.then(() => { if (state === "speaking") music.under(); });
+    say(text, () => { music.fade(4); setState("idle"); }, audio);
+  });
 });
 $("try").addEventListener("click", () => {
   unlock();
@@ -2506,7 +2602,9 @@ if (TTS) { waitVoices(); speechSynthesis.addEventListener("voiceschanged", loadV
 // ---------- Aggiornamento automatico ----------
 // Safari (soprattutto l'app nel Dock del Mac) tiene a lungo la copia vecchia della pagina. All'apertura e quando l'app
 // torna in primo piano si controlla sul sito, saltando la copia salvata, se c'è una versione più nuova: se sì, si ricarica.
-$("ver").textContent = "Versione app: " + APP_VERSION;
+const showVer = () => { $("ver").textContent = "Versione app: " + APP_VERSION + (micTimes.list.length ? " · Microfono: " + micTimes.list.join(", ") : ""); };
+showVer();
+$("gear").addEventListener("click", showVer);
 let lastCheck = 0;
 async function checkUpdate() {
   if (Date.now() - lastCheck < 60000 || state !== "idle") return;
